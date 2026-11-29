@@ -196,18 +196,29 @@ public class As35 extends Auto {
         return null;
     }
 
-    /** Chọn skill tấn công cao nhất đã học (template.type == 1). */
+    /** Skill tấn công hồi chiêu dài hơn mức này (vd. Hihebun lv40 = 19s) không dùng làm skill đánh chính. */
+    static final int MAX_MAIN_SKILL_COOLDOWN = 2000;
+
+    /** Chọn skill tấn công cao nhất đã học (template.type == 1), ưu tiên skill hồi chiêu ngắn. */
     void selectAttackSkill(Char me) {
         if (me.nClass == null || me.nClass.skillTemplates == null) {
             return;
         }
         Skill best = null;
+        Skill slow = null;
         for (int i = 0; i < me.nClass.skillTemplates.length; i++) {
             SkillTemplate template = me.nClass.skillTemplates[i];
             Skill skill = template == null ? null : learnedSkill(me, template.id);
             if (skill != null && skill.point > 0 && template.type == 1) {
-                best = skill;
+                if (skill.coolDown <= MAX_MAIN_SKILL_COOLDOWN) {
+                    best = skill;
+                } else {
+                    slow = skill;
+                }
             }
+        }
+        if (best == null) {
+            best = slow;
         }
         if (best == null) {
             Uplevel35.logEvery("skill-none", 60000L, "SKILL không tìm thấy skill tấn công, giữ skill hiện tại");
