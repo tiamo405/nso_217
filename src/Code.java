@@ -16,6 +16,8 @@ public final class Code implements Runnable {
     private static volatile boolean fieldCA;
     private static volatile Thread fieldCB;
     public static Auto fieldAB;
+    /** Chọn skill nhận điểm kỹ năng; null = skill đang đánh (Auto.fieldAL) như cũ. */
+    public static java.util.function.Function<Char, Skill> skillUpTarget;
     private static TanSat fieldCC;
     public static Stanima fieldAC;
     public static AutoNvhn fieldAD;
@@ -509,11 +511,12 @@ public final class Code implements Runnable {
                             }
                         }
 
-                        if (var3.sPoint > 0 && (Char.fieldFH || fieldAB instanceof As20) && Auto.fieldAL != null && Auto.fieldAL.point < Auto.fieldAL.template.maxPoint) {
-                            SkillTemplate var18 = Auto.fieldAL.template;
+                        Skill upSkill = skillUpTarget != null ? skillUpTarget.apply(var3) : Auto.fieldAL;
+                        if (var3.sPoint > 0 && (Char.fieldFH || fieldAB instanceof As20) && upSkill != null && upSkill.point < upSkill.template.maxPoint) {
+                            SkillTemplate var18 = upSkill.template;
                             var5 = 0;
 
-                            for (var10 = Auto.fieldAL.point + 1; var10 <= var18.maxPoint && var18.skills[var10].level <= var3.clevel && var5 < var3.sPoint; ++var10) {
+                            for (var10 = upSkill.point + 1; var10 <= var18.maxPoint && var18.skills[var10].level <= var3.clevel && var5 < var3.sPoint; ++var10) {
                                 ++var5;
                             }
 

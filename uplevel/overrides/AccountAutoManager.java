@@ -294,6 +294,7 @@ public final class AccountAutoManager implements Runnable {
             lastAs20StateKey = stateKey;
         }
         ensureOwnSkill(me);
+        UplevelSkillPlan.install();
         startProgressMonitor(me);
         Code.fieldAA((Auto) new As20(mode));
     }
@@ -306,6 +307,15 @@ public final class AccountAutoManager implements Runnable {
      */
     private static void ensureOwnSkill(Char me) {
         Skill current = me.myskill;
+        Skill planned = UplevelSkillPlan.attackSkill(me);
+        if (planned != null) {
+            // Ninja kiếm: luôn đánh bằng skill theo kế hoạch (Hiyoko trước lv30), không dùng Jizokuzan.
+            me.myskill = planned;
+            Auto.fieldAL = planned;
+            Service.gI().selectSkill(planned.template.id);
+            System.out.println("AUTO AS20: skill đánh theo kế hoạch " + planned.template.name + "#" + planned.template.id);
+            return;
+        }
         Skill fallback = null;
         for (int i = 0; me.vSkill != null && i < me.vSkill.size(); i++) {
             Skill s = (Skill) me.vSkill.elementAt(i);

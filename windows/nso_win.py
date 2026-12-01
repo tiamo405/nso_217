@@ -1,6 +1,6 @@
-"""Bản Windows của uplevel/, uplevel35/ và uplevel1to35/ scripts/*.sh (chỉ dùng Python stdlib, psutil tùy chọn).
+"""Bản Windows của uplevel/, uplevel35/, uplevel1to35/ và uplevel35to49/ scripts/*.sh (chỉ dùng Python stdlib, psutil tùy chọn).
 
-    python windows/nso_win.py <uplevel|uplevel35|uplevel1to35> <lệnh> [tham số...]
+    python windows/nso_win.py <uplevel|uplevel35|uplevel1to35|uplevel35to49> <lệnh> [tham số...]
 
 Lệnh: build, build-workers [N], start [...], stop [số...], status [số...], logs [...], check-patches.
 Giữ nguyên tham số, biến môi trường, file pid/log/home như bản .sh để uplevel_monitor đọc được.
@@ -72,6 +72,13 @@ class Runtime:
             self.csv = Path(env("UPLEVEL1TO35_ACCOUNT_CSV", str(REPO_DIR / "account-1to35.csv")))
             self.default_workers = 1
             self.state_prefixes = ("UPLEVEL STATE ", "UPLEVEL35 STATE ")
+            self.tail_lines = 200
+        elif name == "uplevel35to49":
+            # As35 chạy nhiệm vụ 18..32 (trọng tâm 24..32, lv 35 -> 49), in "UPLEVEL35 STATE".
+            p = "UPLEVEL35TO49_"
+            self.csv = Path(env("UPLEVEL35TO49_ACCOUNT_CSV", str(REPO_DIR / "account-35to49.csv")))
+            self.default_workers = 1
+            self.state_prefixes = ("UPLEVEL35 STATE ",)
             self.tail_lines = 200
         else:
             p = "UPLEVEL35_"
@@ -247,6 +254,17 @@ def java_command(rt: Runtime, worker_dir: Path, opts: dict[str, str]) -> list[st
             ("nso.uplevel35.debug", opts["debug"]),
             ("nso.process.per.character", env("UPLEVEL1TO35_PROCESS_PER_CHARACTER", "true")),
         ]
+    elif rt.name == "uplevel35to49":
+        props = [
+            ("nso.runtime", "uplevel35to49"),
+            ("nso.server", env("UPLEVEL35TO49_SERVER", "180.93.114.122:14444")),
+            ("nso.as20.mode", "1"),
+            ("nso.worker.name", name),
+            ("nso.nvhn.error.dir", str(rt.dir / "run" / "errors")),
+            ("nso.uplevel35.target", "35"),
+            ("nso.uplevel35.debug", opts["debug"]),
+            ("nso.process.per.character", env("UPLEVEL35TO49_PROCESS_PER_CHARACTER", "true")),
+        ]
     else:
         props = [
             ("nso.runtime", "uplevel35"),
@@ -266,7 +284,7 @@ def java_command(rt: Runtime, worker_dir: Path, opts: dict[str, str]) -> list[st
 
 def parse_start_args(rt: Runtime, args: list[str]) -> tuple[dict[str, str], int, list[str]]:
     has_mode = rt.name in ("uplevel", "uplevel1to35")
-    has_debug = rt.name in ("uplevel35", "uplevel1to35")
+    has_debug = rt.name in ("uplevel35", "uplevel1to35", "uplevel35to49")
     usage = ("Usage: start" + (" [--mode 1..6]" if has_mode else "") + " [--delay giây]"
              + (" [--debug]" if has_debug else "") + " [--no-proxy] [số_worker...]")
     mode = env(rt.prefix + "MODE", "0")
@@ -518,6 +536,8 @@ def cmd_logs(rt: Runtime, args: list[str]) -> int:
             pattern = re.compile(r"==>|UPLEVEL35|AUTO NVHN|AUTO LOGIN|Exception")
         elif a == "--grep" and rt.name == "uplevel1to35":
             pattern = re.compile(r"==>|=====|UPLEVEL|AUTO NVHN|AUTO LOGIN|AUTO AS20|Exception")
+        elif a == "--grep" and rt.name == "uplevel35to49":
+            pattern = re.compile(r"==>|=====|UPLEVEL|AUTO NVHN|AUTO LOGIN|Exception")
         else:
             rest.append(a)
     logs = [wd / name for wd in rt.select(rest) if (wd / name).is_file()]
@@ -591,7 +611,7 @@ COMMANDS = {
 def main(argv: list[str]) -> int:
     if argv[:1] == ["_loop"]:
         return cmd_loop(argv[1:])
-    if len(argv) < 2 or argv[0] not in ("uplevel", "uplevel35", "uplevel1to35") or argv[1] not in COMMANDS:
+    if len(argv) < 2 or argv[0] not in ("uplevel", "uplevel35", "uplevel1to35", "uplevel35to49") or argv[1] not in COMMANDS:
         print(__doc__)
         return 2
     return COMMANDS[argv[1]](Runtime(argv[0]), argv[2:]) or 0

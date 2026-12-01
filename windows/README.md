@@ -1,4 +1,4 @@
-# Chạy uplevel / uplevel35 / uplevel1to35 / uplevel_monitor trên Windows
+# Chạy uplevel / uplevel35 / uplevel1to35 / uplevel35to49 / uplevel_monitor trên Windows
 
 Mỗi script `.sh` có bản `.cmd` cùng tên, cùng tham số và cùng biến môi trường. File pid/log/home giữ
 nguyên vị trí (`workers\worker-XX\stdout.log`, `bot.pid`, `loop.pid`, `home\status.properties`) nên
@@ -58,6 +58,13 @@ uplevel1to35\scripts\status-workers.cmd
 uplevel1to35\scripts\logs-workers.cmd 1 --grep
 uplevel1to35\scripts\logs-workers.cmd --errors
 uplevel1to35\scripts\stop-workers.cmd
+
+rem ===== uplevel35to49 (nhiệm vụ chính tuyến ctaskId 24..32, lv 35 -> 49, account-35to49.csv) =====
+uplevel35to49\scripts\build-workers.cmd 1
+uplevel35to49\scripts\start-workers.cmd --no-proxy
+uplevel35to49\scripts\status-workers.cmd
+uplevel35to49\scripts\logs-workers.cmd 1 --grep
+uplevel35to49\scripts\stop-workers.cmd
 
 rem ===== web monitor =====
 uplevel_monitor\run.cmd            &rem http://127.0.0.1:8190

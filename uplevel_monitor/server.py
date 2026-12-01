@@ -1,4 +1,4 @@
-"""Web monitor (chỉ đọc) cho worker uplevel/, uplevel35/ và uplevel1to35/.
+"""Web monitor (chỉ đọc) cho worker uplevel/, uplevel35/, uplevel1to35/ và uplevel35to49/.
 
 Không điều khiển worker. Mỗi request đọc:
   - <runtime>/workers/worker-XX/home/status.properties  (UplevelStatus.java ghi mỗi 5 giây)
@@ -10,7 +10,7 @@ Không điều khiển worker. Mỗi request đọc:
 
 Chạy: python3 -m uplevel_monitor.server   (chỉ dùng thư viện chuẩn)
 Biến môi trường: UPLEVEL_MONITOR_HOST (mặc định 127.0.0.1), UPLEVEL_MONITOR_PORT (8090),
-UPLEVEL_WORKERS_DIR, UPLEVEL35_WORKERS_DIR, UPLEVEL1TO35_WORKERS_DIR.
+UPLEVEL_WORKERS_DIR, UPLEVEL35_WORKERS_DIR, UPLEVEL1TO35_WORKERS_DIR, UPLEVEL35TO49_WORKERS_DIR.
 """
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ RUNTIMES: dict[str, Path] = {
     "uplevel": Path(os.environ.get("UPLEVEL_WORKERS_DIR", REPO_DIR / "uplevel" / "workers")),
     "uplevel35": Path(os.environ.get("UPLEVEL35_WORKERS_DIR", REPO_DIR / "uplevel35" / "workers")),
     "uplevel1to35": Path(os.environ.get("UPLEVEL1TO35_WORKERS_DIR", REPO_DIR / "uplevel1to35" / "workers")),
+    "uplevel35to49": Path(os.environ.get("UPLEVEL35TO49_WORKERS_DIR", REPO_DIR / "uplevel35to49" / "workers")),
 }
 # Tiền tố dòng STATE dùng khi worker chạy bản build cũ chưa ghi status.properties.
 # uplevel1to35: As20 in "UPLEVEL STATE", As35 in "UPLEVEL35 STATE" -> lấy dòng nào mới hơn.
@@ -40,6 +41,7 @@ STATE_PREFIX: dict[str, tuple[str, ...]] = {
     "uplevel": ("UPLEVEL STATE ",),
     "uplevel35": ("UPLEVEL35 STATE ",),
     "uplevel1to35": ("UPLEVEL STATE ", "UPLEVEL35 STATE "),
+    "uplevel35to49": ("UPLEVEL35 STATE ",),
 }
 
 _cpu_lock = threading.Lock()

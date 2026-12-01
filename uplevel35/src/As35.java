@@ -148,6 +148,7 @@ public class As35 extends Auto {
         // Bật tự cộng tiềm năng và kỹ năng (Code.java xử lý khi fieldFG/fieldFH = true).
         Char.fieldFG = true;
         Char.fieldFH = true;
+        UplevelSkillPlan.install();
         this.selectAttackSkill(me);
         Uplevel35.log("START " + me.cName + " level=" + me.clevel + " class="
                 + (me.nClass == null ? "?" : me.nClass.name) + " pPoint=" + me.pPoint
@@ -204,9 +205,11 @@ public class As35 extends Auto {
         if (me.nClass == null || me.nClass.skillTemplates == null) {
             return;
         }
-        Skill best = null;
+        // Lớp có kế hoạch riêng (Ninja kiếm: X Zangeki, chưa có thì Hiyoko) thì không dò skill cao nhất.
+        Skill planned = UplevelSkillPlan.attackSkill(me);
+        Skill best = planned;
         Skill slow = null;
-        for (int i = 0; i < me.nClass.skillTemplates.length; i++) {
+        for (int i = 0; planned == null && i < me.nClass.skillTemplates.length; i++) {
             SkillTemplate template = me.nClass.skillTemplates[i];
             Skill skill = template == null ? null : learnedSkill(me, template.id);
             if (skill != null && skill.point > 0 && template.type == 1) {
@@ -375,6 +378,19 @@ public class As35 extends Auto {
         }
         if (GameCanvas.currentDialog != null) {
             sb.append(" dialog");
+            try {
+                // MsgDlg.info là private: đọc để log nội dung server báo (vd. lý do không cho qua map).
+                java.lang.reflect.Field info = MsgDlg.class.getDeclaredField("info");
+                info.setAccessible(true);
+                if (GameCanvas.currentDialog instanceof MsgDlg) {
+                    String[] lines = (String[]) info.get(GameCanvas.currentDialog);
+                    for (int i = 0; lines != null && i < lines.length; i++) {
+                        sb.append(i == 0 ? "=\"" : " ").append(lines[i]);
+                    }
+                    sb.append('"');
+                }
+            } catch (Exception ignored) {
+            }
         }
         return sb.toString();
     }

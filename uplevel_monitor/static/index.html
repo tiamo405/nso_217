@@ -117,6 +117,7 @@ kbd { font: inherit; font-size: .72rem; padding: 0 5px; border: 1px solid var(--
       <button data-rt="uplevel">uplevel</button>
       <button data-rt="uplevel35">uplevel35</button>
       <button data-rt="uplevel1to35">uplevel1to35</button>
+      <button data-rt="uplevel35to49">uplevel35to49</button>
       <label class="muted">Cảnh báo sau
         <select id="stale-sec">
           <option value="60">1 phút</option>
@@ -328,7 +329,7 @@ async function refresh() {
 // ---------------------------------------------------------------- ngăn chi tiết worker
 
 const ACC_LABEL = {done: "Xong", current: "Đang chạy", paused: "Dừng giữa chừng", pending: "Chờ", removed: "Không còn trong account.csv"};
-const MAX_LV = {uplevel35: 35, uplevel1to35: 35};
+const MAX_LV = {uplevel35: 35, uplevel1to35: 35, uplevel35to49: 49};
 
 function openWorker(key, which) {
   if (which) { tab = which; localSet("tab", tab); }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Web monitor (chỉ xem) cho worker uplevel/ và uplevel35/.
+# Web monitor (chỉ xem) cho worker uplevel/, uplevel35/, uplevel1to35/ và uplevel35to49/.
 #   ./uplevel_monitor/run.sh            -> http://127.0.0.1:8090
 #   UPLEVEL_MONITOR_HOST=0.0.0.0 UPLEVEL_MONITOR_PORT=8091 ./uplevel_monitor/run.sh
 set -euo pipefail

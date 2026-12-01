@@ -1,0 +1,651 @@
+# TASK: Xây dựng module tự động làm nhiệm vụ từ Level 35 đến Level 49 – NSO 2.1.7
+
+## 1. Mục tiêu
+
+Hãy nghiên cứu source code hiện tại, sau đó xây dựng một module mới có tên `uplevel35to49`, kế thừa kiến trúc và logic từ module `uplevel1to35`.
+
+Module mới chịu trách nhiệm tự động tăng cấp và thực hiện các nhiệm vụ từ level 35 đến level 49 trong game Ninja School Online phiên bản 2.1.7.
+
+Yêu cầu quan trọng:
+- Phải đọc và hiểu code cũ trước khi triển khai.
+- Tái sử dụng tối đa các hàm và logic đã có.
+- Không tự ý viết lại những chức năng đã hoạt động ổn định.
+- Không làm ảnh hưởng đến module cũ.
+- Phải xác minh task ID nội bộ trước khi tạo task mới.
+- Phải xác minh dữ liệu NPC, map, monster, item và quest với source game hiện tại.
+- Những thông tin chưa xác minh phải được đánh dấu rõ ràng, không tự đoán.
+
+## 2. Khảo sát source code trước khi triển khai
+
+Trước tiên, hãy tìm và đọc đầy đủ các module sau:
+
+### Module tăng cấp và nhiệm vụ
+
+- `uplevel1to35`: Module tự động tăng cấp và làm nhiệm vụ từ level 1 đến 35.
+- `uplevel`: Logic up từ 1 đến 24.
+- `uplevel35`: Các logic liên quan đến quá trình tăng cấp tại tiếp theo sau khi chạy uplevel/ xong level 35.
+
+### Runtime liên quan
+
+- `optimized-runtime`: Tham khảo logic thực hiện nhiệm vụ hằng ngày (NVHN).
+- `ta-thu-runtime`: Tham khảo logic thực hiện nhiệm vụ Tà Thú.
+
+Không chỉ đọc tên hàm hoặc interface. Cần đọc luồng thực thi thực tế, các hàm được gọi và trạng thái được quản lý.
+
+### Những nội dung bắt buộc phải tìm hiểu
+
+1. Cấu trúc đăng ký task và cách quản lý task ID.
+2. Task ID cuối cùng đang được sử dụng trong source cũ.
+3. Cách nhận nhiệm vụ, kiểm tra nhiệm vụ đang làm và hoàn thành nhiệm vụ.
+4. Cách quản lý phase và điều kiện chuyển phase.
+5. Cách tìm NPC theo ID hoặc tên, di chuyển đến NPC và tương tác.
+6. Cách chuyển map, di chuyển theo tọa độ và đổi khu.
+7. Cách tìm quái, phân biệt quái thường, tinh anh, thủ lĩnh và đánh quái.
+8. Cách kiểm tra tiến độ nhiệm vụ tiêu diệt quái.
+9. Cách kiểm tra hành trang, rương đồ, số lượng vật phẩm.
+10. Cách nhặt vật phẩm và sử dụng vật phẩm nhiệm vụ.
+11. Cách xử lý khi nhân vật chết, mất kết nối hoặc chuyển map thất bại.
+12. Cách mua mũ Noel, mua và sử dụng thức ăn theo level.
+13. Cách lưu trạng thái để có thể tiếp tục đúng nhiệm vụ khi bot khởi động lại.
+
+Đặc biệt, phải kiểm tra các task ID hiện có và đánh số task mới liên tiếp từ ID tiếp theo phù hợp. Không được dựa vào số thứ tự nhiệm vụ trên website để suy ra task ID nội bộ.
+
+Sau khi khảo sát, hãy ghi lại cấu trúc module và các hàm có thể tái sử dụng trước khi bắt đầu code.
+
+---
+
+## 3. Nguyên tắc hoạt động chung
+
+### 3.1. Cơ chế tăng cấp
+
+Trong quá trình thực hiện các nhiệm vụ, nếu chưa đạt cấp yêu cầu:
+
+- Sử dụng logic tăng cấp đã có trong `uplevel`, `uplevel35` và `uplevel1to35`.
+- Không viết một cơ chế farm level độc lập nếu đã có cơ chế dùng chung.
+- Vẫn phải duy trì đánh quái thường, tinh anh và thủ lĩnh.
+- Tiếp tục sử dụng cơ chế tự động mua mũ Noel.
+- Tiếp tục tự động mua và sử dụng thức ăn phù hợp với level.
+- Không tắt các chức năng này khi chuyển sang module mới.
+
+Map tăng cấp cần được cấu hình theo từng nhiệm vụ, không sử dụng một map cố định cho toàn bộ hành trình.
+
+### 3.2. Cơ chế nhiệm vụ
+
+Mỗi nhiệm vụ cần có các phase riêng:
+
+- Phase 0: Điều kiện level.
+- Các phase tiếp theo: Thực hiện yêu cầu nhiệm vụ.
+- Phase cuối: Quay về NPC trả nhiệm vụ.
+
+Yêu cầu:
+
+- Kiểm tra trạng thái nhiệm vụ thực tế từ game.
+- Không nhận lại nhiệm vụ nếu đang thực hiện.
+- Không thực hiện lại phase đã hoàn thành.
+- Không chuyển phase khi chưa đủ điều kiện.
+- Không đánh dấu hoàn thành nếu game chưa xác nhận.
+- Nếu bot khởi động lại, phải tiếp tục đúng phase và số lượng vật phẩm/tiến độ đã đạt được.
+- Sau khi trả nhiệm vụ, xác nhận nhiệm vụ đã hoàn thành trước khi thực hiện nhiệm vụ tiếp theo.
+
+### 3.3. Cơ chế đổi khu
+
+Đối với những nhiệm vụ phải farm vật phẩm:
+
+- Ưu tiên sử dụng logic đổi khu sẵn có.
+- Nếu khu hiện tại đông người hoặc không còn hiệu quả, thực hiện đổi khu.
+- Có thể sử dụng random hoặc pseudo-random có kiểm soát để tránh nhiều bot cùng tập trung vào một khu.
+- Không đổi khu liên tục khi vẫn đang farm hiệu quả.
+- Có cooldown và giới hạn retry để tránh spam thao tác.
+
+---
+
+# 4. Danh sách nhiệm vụ cần triển khai
+
+## Nhiệm vụ 1 – Level 35: Truy tìm bảo vật
+
+NPC: Matsurugi.
+
+- NPC ID dự kiến: 23.
+- Làng Oshin.
+- Map làng: 48.
+
+### Phase 0: Đạt level 35
+
+- Nếu chưa đạt level 35, di chuyển đến map 52 để tăng cấp.
+- Sử dụng đầy đủ logic tăng cấp cũ, bao gồm đánh quái thường, tinh anh và thủ lĩnh.
+
+### Phase 1: Tìm bảo vật
+
+Sau khi nhận nhiệm vụ, NPC cung cấp một vật phẩm nhiệm vụ.
+
+Kiểm tra vật phẩm trong hành trang và rương đồ.
+
+Các trường hợp cần xử lý:
+
+| Item ID | Map ID | Tọa độ X | Tọa độ Y |
+|---|---:|---:|---:|
+| 233 | 52 | 1767 | 432 |
+| 234 | 66 | 899 | 360 |
+| 235 | 34 | 253 | 288 |
+
+Logic:
+
+1. Xác định item nhiệm vụ được nhận.
+2. Dựa vào item ID để xác định map và tọa độ.
+3. Di chuyển đến map tương ứng.
+4. Di chuyển đến đúng tọa độ.
+5. Sử dụng vật phẩm nhiệm vụ.
+6. Kiểm tra vật phẩm kết quả được trả về.
+7. Mang vật phẩm kết quả đến Matsurugi.
+8. Hoàn thành nhiệm vụ.
+
+Lưu ý:
+
+- Kiểm tra tọa độ và ý nghĩa thực tế của các item 233, 234, 235 trong source.
+- Không nhầm vật phẩm bản đồ với vật phẩm kết quả.
+- Nếu vật phẩm không đúng ID dự kiến, cần kiểm tra dữ liệu game thay vì tự chọn một nhánh.
+
+## Nhiệm vụ 2 – Level 37: Rèn luyện
+
+NPC: Kirin.
+
+- NPC ID: 19.
+- Làng Kojin.
+- Map làng: 10.
+
+### Phase 0: Đạt level 37
+
+- Di chuyển đến map 52 (Rừng Kappa) để tăng cấp.
+- Sử dụng logic tăng cấp cũ.
+
+### Phase 1: Tiêu diệt 500 Rết tinh
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Map ID | 13 |
+| Tên map | Rừng gỗ Kouji |
+| Monster ID | 37 |
+| Tên quái | Rết tinh |
+| Số lượng | 500 |
+
+Lưu ý: Tên chính xác là Rết tinh, không phải Rết tinh anh.
+
+### Phase 2: Tiêu diệt 500 Dơi vàng
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Map ID | 52 |
+| Tên map | Rừng Kappa |
+| Monster ID | 38 |
+| Tên quái | Dơi vàng |
+| Số lượng | 500 |
+
+Sau khi hoàn thành cả hai phase, quay về Kirin để trả nhiệm vụ.
+
+## Nhiệm vụ 3 – Level 38: Thu thập Tinh thể băng
+
+NPC: Kirin (ID 19), làng Kojin.
+
+### Phase 0: Đạt level 38
+
+- Di chuyển đến map 64 (Hang Kugyou) để tăng cấp.
+- Duy trì cơ chế đánh quái thường, tinh anh và thủ lĩnh.
+
+### Phase 1: Thu thập 100 Tinh thể băng
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Item ID | 236 |
+| Tên vật phẩm | Tinh thể băng |
+| Map dự kiến | 64 |
+| Số lượng | 100 |
+
+Logic:
+
+1. Kiểm tra số lượng vật phẩm đang có.
+2. Di chuyển đến đúng khu vực có thể thu thập Tinh thể băng.
+3. Thu thập đủ 100 vật phẩm.
+4. Kiểm tra số lượng thực tế trong hành trang.
+5. Chỉ chuyển phase khi đủ số lượng.
+
+Lưu ý quan trọng:
+
+- Map 64 là thông tin dự kiến, cần xác minh vị trí nhặt vật phẩm từ source hoặc dữ liệu game.
+- Không mặc định rằng cứ đến map 64 là có thể nhặt được vật phẩm.
+- Sử dụng đổi khu random hoặc pseudo-random có kiểm soát để tránh tập trung nhiều bot vào cùng một khu.
+- Không đổi khu quá thường xuyên nếu vẫn đang thu thập hiệu quả.
+
+Nếu không tìm thấy cơ chế nhặt vật phẩm trong source, hãy nghiên cứu packet hoặc logic tương tác hiện có trước khi triển khai.
+
+## Nhiệm vụ 4 – Level 39: Thu thập Xác dơi lửa
+
+NPC: Kirin (ID 19), làng Kojin.
+
+### Phase 0: Đạt level 39
+
+- Di chuyển đến map 64 để tăng cấp.
+- Sử dụng logic tăng cấp cũ.
+
+### Phase 1: Thu thập 100 Xác dơi lửa
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Map ID | 14 |
+| Tên map | Rừng Aokigahara |
+| Monster ID | 41 |
+| Tên quái | Dơi lửa |
+| Item ID dự kiến | 238 hoặc 239 |
+| Số lượng | 100 |
+
+Điều kiện quan trọng:
+
+- Phải có Tinh thể băng trong hành trang trước khi nhặt Xác dơi lửa.
+- Nếu không có Tinh thể băng, nhân vật có thể bị mất 1.000 HP khi nhặt.
+
+Các ID cần phân biệt:
+
+| Item ID | Tên |
+|---|---|
+| 236 | Tinh thể băng |
+| 237 | Tinh thể băng có khả năng trung hòa nhiệt độ |
+| 238 | Xác dơi lửa |
+| 239 | Xác dơi lửa đã bị đóng băng |
+
+Yêu cầu triển khai:
+
+1. Kiểm tra điều kiện có Tinh thể băng.
+2. Nếu chưa có, không được tiếp tục nhặt vật phẩm.
+3. Di chuyển đến map 14.
+4. Đánh Dơi lửa ID 41.
+5. Nhặt vật phẩm rơi ra.
+6. Kiểm tra item nào thực sự được tính vào tiến độ nhiệm vụ.
+7. Tiếp tục đến khi đủ 100.
+
+Không được mặc định ID 238 và 239 có thể thay thế cho nhau. Phải xác định item nào được quest server chấp nhận.
+
+## Nhiệm vụ 5 – Level 41: Kiên trì diệt ác
+
+NPC: Soba.
+
+- NPC ID: 20.
+- Làng Chakumi.
+- Map làng: 38.
+
+### Phase 0: Đạt level 41
+
+- Di chuyển đến map 15 (Vách núi Ito) để tăng cấp.
+- Sử dụng logic tăng cấp cũ.
+
+### Phase 1: Tiêu diệt 500 Ốc ma
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Map ID | 14 |
+| Monster ID | 42 |
+| Tên quái | Ốc ma |
+| Số lượng | 500 |
+
+### Phase 2: Tiêu diệt 500 Chuột chũi
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Map ID | 15 |
+| Monster ID | 43 |
+| Tên quái | Chuột chũi |
+| Số lượng | 500 |
+
+Lưu ý:
+
+- Một số tài liệu cộng đồng ghi tên Chuột hoang, nhưng dữ liệu quái đang đối chiếu là Chuột chũi ID 43.
+- Ưu tiên xác định đúng bằng Monster ID và tên trong dữ liệu client 2.1.7.
+
+Hoàn thành hai phase thì quay về Soba trả nhiệm vụ.
+
+## Nhiệm vụ 6 – Level 43: Giết Tinh Anh
+
+NPC: Soba (ID 20), làng Chakumi.
+
+### Phase 0: Đạt level 43
+
+- Nếu chưa đạt level 43, sử dụng logic tăng cấp hiện có.
+- Có thể sử dụng map 41 để tăng cấp nếu phù hợp với cấu hình farm cũ.
+- Vẫn đánh quái thường, tinh anh và thủ lĩnh.
+
+### Phase 1: Kiểm tra Lệnh bài hoàn thành
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Item ID | 663 |
+| Tên vật phẩm | Lệnh bài hoàn thành |
+
+Logic:
+
+1. Kiểm tra hành trang có Lệnh bài hoàn thành ID 663 hay không.
+2. Nếu có, sử dụng vật phẩm.
+3. Kiểm tra trạng thái nhiệm vụ từ game.
+4. Chỉ khi nhiệm vụ thực sự hoàn thành mới chuyển sang nhiệm vụ tiếp theo.
+
+Nếu không có Lệnh bài hoàn thành:
+
+- Di chuyển đến map 15 (Vách núi Ito).
+- Tìm Dù ma Tinh Anh.
+- Tiêu diệt đủ 10 con.
+- Kiểm tra tiến độ nhiệm vụ từ server.
+- Quay về Soba trả nhiệm vụ.
+
+Thông tin quái:
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Monster ID cơ bản | 44 |
+| Tên quái cơ bản | Dù ma |
+| Map ID | 15 |
+| Số lượng yêu cầu | 10 |
+
+Lưu ý rất quan trọng:
+
+- Monster ID 44 là ID Dù ma cơ bản theo dữ liệu tham khảo.
+- Phải kiểm tra cách client phân biệt Dù ma thường và Dù ma Tinh Anh.
+- Không được mặc định quái tinh anh có cùng ID hoặc khác ID khi chưa kiểm tra.
+- Kiểm tra thuộc tính elite/boss hoặc dữ liệu tương ứng trong source.
+
+Lệnh bài ID 663 cần xác minh cách sử dụng thực tế trên nhiệm vụ cấp 43.
+
+## Nhiệm vụ 7 – Level 45: Tuần hoàn
+
+NPC: Soba (ID 20), làng Chakumi.
+
+### Phase 0: Đạt level 45
+
+- Di chuyển đến map 41 để tăng cấp.
+- Duy trì logic tăng cấp cũ.
+
+### Phase 1: Hoàn thành 10 nhiệm vụ hằng ngày
+
+- Tham khảo module `optimized-runtime`.
+- Tái sử dụng logic thực hiện NVHN.
+- Kiểm tra tiến độ thực tế.
+- Không thực hiện lại các nhiệm vụ đã hoàn thành.
+- Chỉ chuyển phase khi game xác nhận đủ 10 nhiệm vụ.
+
+### Phase 2: Hoàn thành 1 nhiệm vụ Tà Thú
+
+- Tham khảo module `ta-thu-runtime`.
+- Tái sử dụng logic thực hiện Tà Thú.
+- Hoàn thành một nhiệm vụ Tà Thú hợp lệ.
+- Kiểm tra trạng thái hoàn thành thực tế.
+
+Sau khi đủ hai điều kiện, quay về Soba trả nhiệm vụ.
+
+Không viết lại hai hệ thống NVHN và Tà Thú nếu có thể tái sử dụng trực tiếp.
+
+## Nhiệm vụ 8 – Level 47: Dự trữ lương thực
+
+NPC: Soba (ID 20), làng Chakumi.
+
+### Phase 0: Đạt level 47
+
+- Di chuyển đến map 41 để tăng cấp.
+- Duy trì logic tăng cấp cũ, bao gồm đánh quái thường, tinh anh và thủ lĩnh.
+
+### Phase 1: Thu thập 200 Giỏ Cá hổ
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Map ID | 16 |
+| Tên map | Thung lũng Taira |
+| Monster ID | 47 |
+| Tên quái | Cá hổ |
+| Item ID | 264 |
+| Tên vật phẩm | Giỏ Cá hổ |
+| Số lượng | 200 |
+
+Logic:
+
+1. Kiểm tra số lượng Giỏ Cá hổ đang có.
+2. Nếu chưa đủ 200, di chuyển đến map 16.
+3. Tìm và đánh Cá hổ ID 47.
+4. Nhặt Giỏ Cá hổ khi quái rơi vật phẩm.
+5. Kiểm tra số lượng thực tế.
+6. Tiếp tục farm cho đến khi đủ 200.
+
+### Phase 2: Thu thập 200 Giỏ Rắn tía
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Map ID | 68 |
+| Tên map | Núi Anzen |
+| Monster ID | 48 |
+| Tên quái | Rắn tía |
+| Item ID | 265 |
+| Tên vật phẩm | Giỏ Rắn tía |
+| Số lượng | 200 |
+
+Logic:
+
+1. Kiểm tra số lượng Giỏ Rắn tía.
+2. Nếu chưa đủ 200, di chuyển đến map 68.
+3. Tìm và đánh Rắn tía ID 48.
+4. Nhặt Giỏ Rắn tía khi quái rơi vật phẩm.
+5. Kiểm tra số lượng thực tế.
+6. Tiếp tục farm cho đến khi đủ 200.
+
+Lưu ý:
+
+- Đây là nhiệm vụ đánh quái để thu thập vật phẩm rơi ra, không phải nhiệm vụ câu cá.
+- Phải phân biệt Monster ID và Item ID.
+- Không nhầm Cá hổ ID 47 với Giỏ Cá hổ ID 264.
+- Không nhầm Rắn tía ID 48 với Giỏ Rắn tía ID 265.
+- Tận dụng logic nhặt vật phẩm và đổi khu đã có.
+- Không vứt bỏ vật phẩm nhiệm vụ khi đầy hành trang.
+
+Đủ cả hai loại vật phẩm thì quay về Soba trả nhiệm vụ.
+
+## Nhiệm vụ 9 – Level 49: Rèn luyện ý chí
+
+NPC: Soba (ID 20), làng Chakumi.
+
+Tên nhiệm vụ: Rèn luyện ý chí.
+
+### Phase 0: Đạt level 49
+
+- Nếu chưa đạt level 49, sử dụng logic tăng cấp cũ.
+- Ưu tiên map tăng cấp phù hợp với level theo cấu hình hiện tại.
+- Vẫn duy trì đánh quái thường, tinh anh và thủ lĩnh.
+
+### Phase 1: Tìm vật phẩm tại thác nước
+
+Thông tin vật phẩm:
+
+| Item ID | Tên vật phẩm |
+|---|---|
+| 266 | Cần câu |
+| 267 | Guốc gỗ |
+
+Theo hướng dẫn nhiệm vụ, người chơi cần tìm lại vật phẩm tại thác nước ở làng Chakumi. Nếu mất Cần câu, có thể quay lại Soba để nhận lại.
+
+Yêu cầu triển khai:
+
+1. Kiểm tra trạng thái nhiệm vụ.
+2. Kiểm tra hành trang có Cần câu ID 266 hay không.
+3. Nếu bị mất Cần câu, quay lại Soba để nhận lại.
+4. Nghiên cứu cơ chế tương tác với thác nước.
+5. Xác định tọa độ chính xác từ dữ liệu map hoặc source.
+6. Tìm hiểu trình tự sử dụng Cần câu, Guốc gỗ và các vật phẩm liên quan.
+7. Thực hiện đúng trình tự để hoàn thành nhiệm vụ.
+8. Kiểm tra xác nhận hoàn thành từ game.
+
+Không tự đoán tọa độ thác nước hoặc trình tự sử dụng vật phẩm. Nếu chưa xác định được từ source, hãy ghi rõ dữ liệu còn thiếu và không triển khai logic giả định.
+
+---
+
+# 5. Bảng dữ liệu tham chiếu
+
+Sử dụng bảng dưới đây làm dữ liệu tham chiếu ban đầu. Đây không phải dữ liệu tuyệt đối; phải đối chiếu với source NSO 2.1.7 trước khi đưa vào code.
+
+## NPC
+
+| NPC ID | Tên | Làng |
+|---:|---|---|
+| 23 | Matsurugi | Oshin |
+| 19 | Kirin | Kojin |
+| 20 | Soba | Chakumi |
+
+## Map
+
+| Map ID | Tên map | Mục đích |
+|---:|---|---|
+| 10 | Kojin | Nhận/trả nhiệm vụ |
+| 13 | Rừng gỗ Kouji | Farm Rết tinh |
+| 14 | Rừng Aokigahara | Farm Dơi lửa, Ốc ma |
+| 15 | Vách núi Ito | Farm Chuột chũi, Dù ma |
+| 16 | Thung lũng Taira | Farm Cá hổ |
+| 34 | Chưa xác minh tên | Nhiệm vụ cấp 35 |
+| 38 | Chakumi | Nhận/trả nhiệm vụ |
+| 48 | Oshin | Nhận/trả nhiệm vụ |
+| 52 | Rừng Kappa | Farm Dơi vàng, tăng cấp |
+| 64 | Hang Kugyou | Tăng cấp, thu thập Tinh thể băng (cần xác minh) |
+| 66 | Chưa xác minh tên | Nhiệm vụ cấp 35 |
+| 68 | Núi Anzen | Farm Rắn tía |
+
+## Monster
+
+| Monster ID | Tên |
+|---:|---|
+| 37 | Rết tinh |
+| 38 | Dơi vàng |
+| 41 | Dơi lửa |
+| 42 | Ốc ma |
+| 43 | Chuột chũi |
+| 44 | Dù ma |
+| 47 | Cá hổ |
+| 48 | Rắn tía |
+
+Lưu ý: Dù ma Tinh Anh cần xác định thêm thuộc tính nhận diện elite.
+
+## Item
+
+| Item ID | Tên |
+|---:|---|
+| 233 | Địa đồ |
+| 234 | Địa đồ |
+| 235 | Địa đồ |
+| 236 | Tinh thể băng |
+| 237 | Tinh thể băng trung hòa nhiệt độ |
+| 238 | Xác dơi lửa |
+| 239 | Xác dơi lửa đã bị đóng băng |
+| 264 | Giỏ Cá hổ |
+| 265 | Giỏ Rắn tía |
+| 266 | Cần câu |
+| 267 | Guốc gỗ |
+| 663 | Lệnh bài hoàn thành |
+
+---
+
+# 6. Yêu cầu xác minh dữ liệu trước khi triển khai
+
+Hãy chủ động tìm kiếm trong source và dữ liệu game các thông tin còn thiếu:
+
+1. Task ID nội bộ của toàn bộ nhiệm vụ.
+2. Tên và ID NPC.
+3. Map ID, tên map và tọa độ.
+4. Monster ID, tên quái và thuộc tính tinh anh/thủ lĩnh.
+5. Item ID và tên vật phẩm.
+6. Điều kiện sử dụng vật phẩm nhiệm vụ.
+7. Cách nhặt vật phẩm và điều kiện rơi vật phẩm.
+8. Tiến độ quest thực tế được server lưu như thế nào.
+
+Đặc biệt cần xác minh:
+
+- Map và tọa độ của ba loại Địa đồ cấp 35.
+- Map và tọa độ thực tế để nhặt Tinh thể băng ID 236.
+- Item ID 238 hay 239 được tính vào nhiệm vụ cấp 39.
+- Cách nhận diện Dù ma Tinh Anh.
+- Cơ chế sử dụng Lệnh bài hoàn thành ID 663.
+- Tọa độ thác nước và trình tự thực hiện nhiệm vụ cấp 49.
+- Map tăng cấp phù hợp với từng mốc level.
+
+Nếu không tìm thấy thông tin trong source:
+
+- Kiểm tra thêm các file dữ liệu game.
+- Tìm các đoạn code xử lý packet hoặc tương tác liên quan.
+- Tìm kiếm tài liệu tham khảo nếu cần.
+- Không tự suy đoán và đưa dữ liệu chưa xác minh vào logic chạy thật.
+
+---
+
+# 7. Yêu cầu cấu trúc module
+
+Tạo folder `uplevel35to49` với cách tổ chức tương tự `uplevel1to35`.
+
+Ưu tiên:
+
+- Tái sử dụng các hàm di chuyển.
+- Tái sử dụng hàm tìm NPC và tương tác NPC.
+- Tái sử dụng hàm đánh quái.
+- Tái sử dụng hàm nhặt vật phẩm.
+- Tái sử dụng hàm kiểm tra hành trang.
+- Tái sử dụng logic đổi khu.
+- Tái sử dụng logic NVHN.
+- Tái sử dụng logic Tà Thú.
+- Tái sử dụng logic mua mũ Noel và thức ăn.
+
+Không tạo các hàm mới trùng chức năng nếu đã có hàm tương ứng.
+
+Mỗi nhiệm vụ nên có logic phase rõ ràng, dễ đọc, dễ bảo trì và dễ mở rộng.
+
+---
+
+# 8. Kiểm thử
+
+Sau khi triển khai, hãy thực hiện:
+
+1. Kiểm tra cú pháp và import/export.
+2. Kiểm tra task ID không trùng.
+3. Kiểm tra logic nhận và trả nhiệm vụ.
+4. Kiểm tra tất cả điều kiện chuyển phase.
+5. Kiểm tra cơ chế tiếp tục nhiệm vụ khi bot khởi động lại.
+6. Kiểm tra logic tăng cấp ở các mốc level.
+7. Kiểm tra đánh quái thường, tinh anh và thủ lĩnh.
+8. Kiểm tra mua mũ Noel và thức ăn.
+9. Kiểm tra tích hợp NVHN và Tà Thú.
+10. Kiểm tra logic nhặt vật phẩm và đổi khu.
+11. Kiểm tra các trường hợp thiếu vật phẩm, đầy hành trang, chết hoặc mất kết nối.
+12. Đảm bảo module cũ không bị thay đổi hành vi ngoài ý muốn.
+
+Nếu không có môi trường game thực tế, chỉ thực hiện kiểm thử tĩnh, mock hoặc unit test phù hợp. Không được tuyên bố đã kiểm thử thành công trên game nếu chưa chạy thực tế.
+
+---
+
+# 9. Báo cáo kết quả
+
+Sau khi hoàn thành, hãy báo cáo:
+
+### A. Phân tích source cũ
+- Các module đã đọc.
+- Các hàm được tái sử dụng.
+- Cấu trúc task và phase.
+- Task ID cuối cùng trước khi triển khai.
+
+### B. Module mới
+- Cấu trúc folder.
+- Danh sách file tạo mới.
+- Các file cũ được chỉnh sửa.
+- Task ID được sử dụng cho từng nhiệm vụ.
+
+### C. Bảng xác minh dữ liệu
+- NPC ID.
+- Map ID.
+- Monster ID.
+- Item ID.
+- Tên chính xác.
+- Nguồn xác minh.
+- Các mục còn chưa xác minh.
+
+### D. Kết quả kiểm thử
+- Những chức năng đã kiểm thử.
+- Những chức năng chưa kiểm thử được.
+- Lỗi còn tồn tại.
+- Những điểm cần kiểm tra trực tiếp trong game.
+
+**Yêu cầu cuối cùng:** Hãy thực sự nghiên cứu source code trước khi triển khai, sau đó tạo module hoàn chỉnh trong repository hiện tại. Không chỉ đưa ra hướng dẫn hoặc ví dụ code. Không làm ảnh hưởng đến module cũ và không tự ý thay đổi các chức năng đang hoạt động ổn định.
