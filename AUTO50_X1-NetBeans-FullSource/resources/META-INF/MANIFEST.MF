@@ -1,0 +1,9 @@
+Manifest-Version: 1.0
+Created-By: AdvMenu Unpacker (By Quyetdaik)
+MIDlet-1: AUTO50_X1,/icon.png,nso.GameMidlet
+MIDlet-Vendor: nsotien.com
+MIDlet-Version: 1.0.0
+MIDlet-Name: AUTO50_X1
+MicroEdition-Configuration: CLDC-1.1
+MicroEdition-Profile: MIDP-2.0
+
