@@ -8,7 +8,7 @@ CLASSES_DIR=${TA_THU_CLASSES_DIR:-"$TA_THU_DIR/build/classes"}
 JAVA_BIN=${JAVA_BIN:-java}
 JAVA_XMS=${JAVA_XMS:-8m}
 JAVA_XMX=${JAVA_XMX:-48m}
-JAVA_OPTS=${JAVA_OPTS:-"-XX:+UseSerialGC -XX:MinHeapFreeRatio=5 -XX:MaxHeapFreeRatio=10 -Djava.awt.headless=true -Xss256k -XX:CICompilerCount=2"}
+JAVA_OPTS=${JAVA_OPTS:-"-XX:+UseSerialGC -XX:MinHeapFreeRatio=5 -XX:MaxHeapFreeRatio=10 -Djava.awt.headless=true -Xss256k -XX:CICompilerCount=2 -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=16m"}
 TA_THU_STAGE=${TA_THU_STAGE:-full}
 # Tà Thú chạy trên nền optimized: dùng chung bộ -Dnso.* với NVHN (tick, skip paint,
 # event sender...). JAVA_XMX/JAVA_OPTS đã đặt ở trên nên không bị ghi đè.

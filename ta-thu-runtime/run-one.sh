@@ -8,7 +8,7 @@ JAVA_BIN=${JAVA_BIN:-java}
 JAVA_XMS=${JAVA_XMS:-8m}
 JAVA_XMX=${JAVA_XMX:-48m}
 TA_THU_STAGE=${TA_THU_STAGE:-full}
-JAVA_OPTS=${JAVA_OPTS:-"-XX:+UseSerialGC -Djava.awt.headless=true -Xss256k"}
+JAVA_OPTS=${JAVA_OPTS:-"-XX:+UseSerialGC -Djava.awt.headless=true -Xss256k -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=16m"}
 # shellcheck source=../optimized-runtime/scripts/tuning-options.sh
 source "$RUNTIME_DIR/../optimized-runtime/scripts/tuning-options.sh"
 

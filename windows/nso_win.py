@@ -35,6 +35,9 @@ IS_WINDOWS = os.name == "nt"
 HANDOFF_EXIT_CODE = 3
 WORKER_RE = re.compile(r"^worker-\d+$")
 # Log Java (System.out) và đọc account.csv theo UTF-8 thay vì cp1252 mặc định của Windows.
+# Heap thật chỉ ~5-20MB, phần RAM còn lại là G1/JIT C2/thread -> RSS ~110MB -> ~55MB/worker (đo 2026-12-01).
+JAVA_TUNING_DEFAULT = ("-XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=16m"
+                       " -Xss256k -XX:MaxMetaspaceSize=32m")
 JAVA_ENCODING_OPTS = ["-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
                       "-Dsun.stdout.encoding=UTF-8", "-Dsun.stderr.encoding=UTF-8"]
 
@@ -218,6 +221,8 @@ def java_command(rt: Runtime, worker_dir: Path, opts: dict[str, str]) -> list[st
     if java_home and not shutil.which("java"):
         java = str(Path(java_home) / "bin" / ("java.exe" if IS_WINDOWS else "java"))
     cmd = [env("JAVA_BIN", java), "-Xms" + env("JAVA_XMS", "8m"), "-Xmx" + env("JAVA_XMX", "36m")]
+    # Cờ JVM gọn (giống start-workers.sh): JAVA_TUNING= (rỗng) để tắt; JAVA_OPTS đứng sau nên ghi đè được.
+    cmd += os.environ.get("JAVA_TUNING", JAVA_TUNING_DEFAULT).split()
     cmd += os.environ.get("JAVA_OPTS", "").split()
     cmd += JAVA_ENCODING_OPTS
     if rt.name == "uplevel":

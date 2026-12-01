@@ -311,6 +311,8 @@ def java_command(worker: Path) -> list[str]:
         "-Djava.awt.headless=true",
         "-Xss256k",
         "-XX:CICompilerCount=2",
+        "-XX:TieredStopAtLevel=1",  # chỉ JIT C1 + code cache nhỏ: RSS ~78MB -> ~52MB
+        "-XX:ReservedCodeCacheSize=16m",
         # Nền optimized: cùng bộ -Dnso.* với NVHN (optimized-runtime/windows/win_manager.py).
         "-Dnso.optimized=true",
         f"-Dnso.tick.ms={os.environ.get('NSO_TICK_MS', '100')}",

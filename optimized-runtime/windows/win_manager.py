@@ -952,6 +952,8 @@ def _cmd_start_inner(args: Any) -> int:
             "-Djava.awt.headless=true",
             "-Xss256k",
             "-XX:CICompilerCount=2",
+            "-XX:TieredStopAtLevel=1",  # chỉ JIT C1 + code cache nhỏ: RSS ~78MB -> ~52MB
+            "-XX:ReservedCodeCacheSize=16m",
             "-Dnso.optimized=true",
             f"-Dnso.server={SERVER_NAME}",
             f"-Dnso.worker.name={worker_name}",
