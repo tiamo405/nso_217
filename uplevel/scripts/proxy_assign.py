@@ -21,7 +21,8 @@ import socket
 import sys
 from pathlib import Path
 
-DEFAULT_TARGET = "180.93.114.122:14444"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # gốc repo, chứa server_config.py
+from server_config import DEFAULT_SERVER as DEFAULT_TARGET  # noqa: E402
 TIMEOUT = 8.0
 LOCAL = None  # phần chia cho mạng của máy (không ghi .proxy)
 

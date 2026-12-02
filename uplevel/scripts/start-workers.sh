@@ -13,7 +13,8 @@ JAVA_XMS=${JAVA_XMS:-8m}
 JAVA_XMX=${JAVA_XMX:-36m}
 START_DELAY=${UPLEVEL_START_DELAY:-3}
 AS20_MODE=${UPLEVEL_MODE:-0}
-SERVER_NAME=${UPLEVEL_SERVER:-180.93.114.122:14444}
+NSO_SERVER=${NSO_SERVER:-$(sed -n 's/^NSO_SERVER=//p' "$SCRIPT_DIR/../../server.conf")}
+SERVER_NAME=${UPLEVEL_SERVER:-$NSO_SERVER}
 JAVA_OPTS=${JAVA_OPTS:-}
 # Cờ JVM gọn: heap thật chỉ ~5-20MB, phần RAM còn lại là G1/JIT C2/thread -> SerialGC + C1 giảm RSS
 # ~110MB -> ~55MB/worker (đo 2026-12-01). JAVA_TUNING= (rỗng) để dùng mặc định JVM; JAVA_OPTS đứng sau nên ghi đè được.

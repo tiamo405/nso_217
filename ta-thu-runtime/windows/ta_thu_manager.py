@@ -25,6 +25,8 @@ from typing import Any, Iterable
 SCRIPT_DIR = Path(__file__).resolve().parent
 TA_THU_DIR = SCRIPT_DIR.parent
 REPO_DIR = TA_THU_DIR.parent
+sys.path.insert(0, str(REPO_DIR))
+from server_config import DEFAULT_SERVER  # noqa: E402  (đã tính env NSO_SERVER)
 WORKERS_DIR = Path(
     os.environ.get("TA_THU_WORKERS_DIR", TA_THU_DIR / "workers")
 ).resolve()
@@ -300,7 +302,7 @@ def build_workers(count: int) -> None:
 
 def java_command(worker: Path) -> list[str]:
     classpath = os.pathsep.join((str(worker), str(CLASSES_DIR)))
-    server = os.environ.get("NSO_SERVER", "180.93.114.122:14444")
+    server = DEFAULT_SERVER
     return [
         JAVA_BIN,
         f"-Xms{JAVA_XMS}",

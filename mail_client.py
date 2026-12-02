@@ -20,8 +20,7 @@ from io import BytesIO
 # ─────────────────────────────────────────────
 #  Config - SỬA ĐÂY
 # ─────────────────────────────────────────────
-HOST     = "180.93.114.122"
-PORT     = 14444
+from server_config import GAME_HOST as HOST, GAME_PORT as PORT
 DEFAULT_CSV = Path(__file__).resolve().parent / "account-hoatdong.csv"
 DEFAULT_DELAY = 11.0
 # ─────────────────────────────────────────────

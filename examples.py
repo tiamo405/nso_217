@@ -5,8 +5,7 @@ from hoatdong import NSOActivityClient
 
 
 # Sửa trực tiếp thông tin test tại đây.
-HOST = "180.93.114.122"
-PORT = 14444
+from server_config import GAME_HOST as HOST, GAME_PORT as PORT
 USERNAME = "acctest2"
 PASSWORD = "000111"
 

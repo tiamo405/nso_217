@@ -22,8 +22,7 @@ from hoatdong import NSOActivityClient
 ROOT_DIR = Path(__file__).resolve().parent
 DEFAULT_INPUT = ROOT_DIR / "clone.csv"
 DEFAULT_OUTPUT = ROOT_DIR / "account-class-kiem.csv"
-DEFAULT_HOST = "180.93.114.122"
-DEFAULT_PORT = 14444
+from server_config import GAME_HOST as DEFAULT_HOST, GAME_PORT as DEFAULT_PORT
 DEFAULT_DELAY = 2.0
 
 

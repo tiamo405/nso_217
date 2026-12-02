@@ -41,8 +41,7 @@ ROOT_DIR = Path(__file__).resolve().parent
 DEFAULT_CSV = ROOT_DIR / "account-giftcode.csv"
 DEFAULT_ITEMS_FILE = ROOT_DIR / "delllllllllll.txt"
 DEFAULT_OPEN_ITEMS_FILE = ROOT_DIR / "item_open.txt"
-DEFAULT_HOST = "180.93.114.122"
-DEFAULT_PORT = 14444
+from server_config import GAME_HOST as DEFAULT_HOST, GAME_PORT as DEFAULT_PORT
 # Chờ ngắn giữa phiên giftcode và phiên hành trang. Nếu server báo đăng nhập
 # quá nhanh thì tăng lại lên 5-11 giây.
 LOGIN_DELAY = 3.0

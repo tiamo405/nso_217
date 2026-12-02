@@ -15,7 +15,7 @@ TA_THU_STAGE=${TA_THU_STAGE:-full}
 # shellcheck source=../../optimized-runtime/scripts/tuning-options.sh
 source "$TA_THU_DIR/../optimized-runtime/scripts/tuning-options.sh"
 # Chỉ còn 1 server game; giá trị tên cũ (tk, ninjamobile...) Java sẽ bỏ qua.
-NSO_SERVER=${NSO_SERVER:-180.93.114.122:14444}
+NSO_SERVER=${NSO_SERVER:-$(sed -n 's/^NSO_SERVER=//p' "$SCRIPT_DIR/../../server.conf")}
 TA_THU_NVHN_WORKERS_DIR=${TA_THU_NVHN_WORKERS_DIR:-}
 START_DELAY=${START_DELAY:-10}
 WORKER_NICE=${WORKER_NICE:-}

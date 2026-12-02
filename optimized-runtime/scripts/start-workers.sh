@@ -15,7 +15,8 @@ PROXY_SUPPORT_SCRIPT="$SCRIPT_DIR/proxy_support.py"
 
 source "$SCRIPT_DIR/tuning-options.sh"
 # Chỉ còn 1 server game duy nhất.
-GAME_SERVER=180.93.114.122:14444
+NSO_SERVER=${NSO_SERVER:-$(sed -n 's/^NSO_SERVER=//p' "$SCRIPT_DIR/../../server.conf")}
+GAME_SERVER=$NSO_SERVER
 SERVER_NAME=$GAME_SERVER
 
 normalize_server() {

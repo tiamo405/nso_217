@@ -52,8 +52,7 @@ from hoatdong import NSOActivityClient, NSOMessage, NSOReader
 ROOT_DIR = Path(__file__).resolve().parent
 DEFAULT_INPUT = ROOT_DIR / "account-tao-nv.csv"
 DEFAULT_OUTPUT = ROOT_DIR / "ket-qua-tao-nv.csv"
-DEFAULT_HOST = "180.93.114.122"
-DEFAULT_PORT = 14444
+from server_config import GAME_HOST as DEFAULT_HOST, GAME_PORT as DEFAULT_PORT
 DEFAULT_DELAY = 2.0
 
 DIGIT_WORDS = {

@@ -34,8 +34,7 @@ from mail_client import NSOMailClient
 ROOT_DIR = Path(__file__).resolve().parent
 DEFAULT_CSV = ROOT_DIR / "account-hoatdong.csv"
 # truyen ky server
-DEFAULT_HOST = "180.93.114.122"
-DEFAULT_PORT = 14444
+from server_config import GAME_HOST as DEFAULT_HOST, GAME_PORT as DEFAULT_PORT
 DEFAULT_LOGIN_DELAY = 11.0  # Server chặn nếu đăng nhập lại trong vòng 10 giây
 
 

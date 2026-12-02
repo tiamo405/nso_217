@@ -21,8 +21,8 @@ from pathlib import Path
 
 
 SOCKS_VERSION = 5
-DEFAULT_TARGET_HOST = "180.93.114.122"
-DEFAULT_TARGET_PORT = 14444
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # gốc repo, chứa server_config.py
+from server_config import GAME_HOST as DEFAULT_TARGET_HOST, GAME_PORT as DEFAULT_TARGET_PORT  # noqa: E402
 DEFAULT_TIMEOUT = 8.0
 # Giá trị trong <worker>/.proxy: worker này chạy bằng mạng của máy (không SOCKS5).
 DIRECT = "direct"

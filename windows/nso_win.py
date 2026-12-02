@@ -26,6 +26,7 @@ WIN_DIR = Path(__file__).resolve().parent
 REPO_DIR = WIN_DIR.parent
 sys.path.insert(0, str(REPO_DIR))
 from uplevel_monitor import winproc  # noqa: E402
+from server_config import DEFAULT_SERVER  # noqa: E402  (server.conf ở gốc repo)
 sys.path.insert(0, str(REPO_DIR / "uplevel" / "scripts"))
 import proxy_assign  # noqa: E402  (uplevel/scripts/proxy_assign.py, dùng chung uplevel + uplevel35)
 sys.path.insert(0, str(WIN_DIR))
@@ -228,7 +229,7 @@ def java_command(rt: Runtime, worker_dir: Path, opts: dict[str, str]) -> list[st
     if rt.name == "uplevel":
         run_dir = Path(env("UPLEVEL_RUN_DIR", str(rt.dir / "run")))
         props = [
-            ("nso.server", env("UPLEVEL_SERVER", "180.93.114.122:14444")),
+            ("nso.server", env("UPLEVEL_SERVER", DEFAULT_SERVER)),
             ("nso.as20.mode", opts["mode"]),
             ("nso.worker.name", name),
             ("nso.nvhn.error.dir", str(run_dir / "nvhn-errors")),
@@ -244,7 +245,7 @@ def java_command(rt: Runtime, worker_dir: Path, opts: dict[str, str]) -> list[st
     elif rt.name == "uplevel1to35":
         props = [
             ("nso.runtime", "uplevel1to35"),
-            ("nso.server", env("UPLEVEL1TO35_SERVER", "180.93.114.122:14444")),
+            ("nso.server", env("UPLEVEL1TO35_SERVER", DEFAULT_SERVER)),
             ("nso.as20.mode", opts["mode"]),
             ("nso.worker.name", name),
             ("nso.nvhn.error.dir", str(rt.dir / "run" / "errors")),
@@ -262,7 +263,7 @@ def java_command(rt: Runtime, worker_dir: Path, opts: dict[str, str]) -> list[st
     elif rt.name == "uplevel35to49":
         props = [
             ("nso.runtime", "uplevel35to49"),
-            ("nso.server", env("UPLEVEL35TO49_SERVER", "180.93.114.122:14444")),
+            ("nso.server", env("UPLEVEL35TO49_SERVER", DEFAULT_SERVER)),
             ("nso.as20.mode", "1"),
             ("nso.worker.name", name),
             ("nso.nvhn.error.dir", str(rt.dir / "run" / "errors")),
@@ -273,7 +274,7 @@ def java_command(rt: Runtime, worker_dir: Path, opts: dict[str, str]) -> list[st
     else:
         props = [
             ("nso.runtime", "uplevel35"),
-            ("nso.server", env("UPLEVEL35_SERVER", "180.93.114.122:14444")),
+            ("nso.server", env("UPLEVEL35_SERVER", DEFAULT_SERVER)),
             ("nso.worker.name", name),
             ("nso.nvhn.error.dir", str(rt.dir / "run" / "errors")),
             ("nso.uplevel35.min", env("UPLEVEL35_MIN", "25")),
@@ -357,7 +358,7 @@ def cmd_start(rt: Runtime, args: list[str]) -> int:
     try:
         if opts["proxy"] == "1":
             proxy_assign.assign(rt.workers, runtime_proxy_file(rt),
-                                env(rt.prefix + "SERVER", "180.93.114.122:14444"))
+                                env(rt.prefix + "SERVER", DEFAULT_SERVER))
         else:
             proxy_assign.clear(rt.workers)
     except proxy_assign.ProxyError as exc:

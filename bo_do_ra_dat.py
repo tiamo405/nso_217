@@ -38,8 +38,7 @@ from nhanexp_and_doiyenquaxu import MapState, OfflineExpClient, read_accounts
 ROOT_DIR = Path(__file__).resolve().parent
 DEFAULT_CSV = ROOT_DIR / "account-bodo.csv"
 DEFAULT_PERMANENT_ITEMS_FILE = ROOT_DIR / "item_vinh_vien.txt"
-DEFAULT_HOST = "180.93.114.122"
-DEFAULT_PORT = 14444
+from server_config import GAME_HOST as DEFAULT_HOST, GAME_PORT as DEFAULT_PORT
 TARGET_MAP_ID = 69
 TARGET_ZONE_ID = 22
 DEFAULT_DROP_DELAY = 1.0 # Thời gian nghỉ giữa mỗi item bỏ ra đất (giây)

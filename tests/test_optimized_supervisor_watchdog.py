@@ -25,6 +25,8 @@ class OptimizedSupervisorWatchdogTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nso-optimized-win-stop-") as temporary:
             root = Path(temporary)
             runtime = root / "optimized-runtime"
+            for name in ("server_config.py", "server.conf"):
+                shutil.copy2(REPO_DIR / name, root / name)
             windows = runtime / "windows"
             worker = runtime / "workers" / "worker-01"
             (runtime / "src").mkdir(parents=True)
@@ -70,6 +72,8 @@ class OptimizedSupervisorWatchdogTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nso-optimized-stop-") as temporary:
             root = Path(temporary)
             runtime = root / "optimized-runtime"
+            for name in ("server_config.py", "server.conf"):
+                shutil.copy2(REPO_DIR / name, root / name)
             scripts = runtime / "scripts"
             workers = runtime / "workers"
             (workers / "worker-01" / "home").mkdir(parents=True)
@@ -123,6 +127,8 @@ class OptimizedSupervisorWatchdogTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nso-optimized-stale-") as temporary:
             root = Path(temporary)
             runtime = root / "optimized-runtime"
+            for name in ("server_config.py", "server.conf"):
+                shutil.copy2(REPO_DIR / name, root / name)
             scripts = runtime / "scripts"
             workers = runtime / "workers"
             worker = workers / "worker-01"
@@ -201,6 +207,8 @@ class OptimizedSupervisorWatchdogTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nso-optimized-repeat-") as temporary:
             root = Path(temporary)
             runtime = root / "optimized-runtime"
+            for name in ("server_config.py", "server.conf"):
+                shutil.copy2(REPO_DIR / name, root / name)
             scripts = runtime / "scripts"
             workers = runtime / "workers"
             worker = workers / "worker-01"
@@ -281,6 +289,8 @@ class OptimizedSupervisorWatchdogTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nso-optimized-periodic-") as temporary:
             root = Path(temporary)
             runtime = root / "optimized-runtime"
+            for name in ("server_config.py", "server.conf"):
+                shutil.copy2(REPO_DIR / name, root / name)
             scripts = runtime / "scripts"
             workers = runtime / "workers"
             worker = workers / "worker-01"
@@ -356,6 +366,8 @@ class OptimizedSupervisorWatchdogTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nso-optimized-win-stale-") as temporary:
             root = Path(temporary)
             runtime = root / "optimized-runtime"
+            for name in ("server_config.py", "server.conf"):
+                shutil.copy2(REPO_DIR / name, root / name)
             windows = runtime / "windows"
             workers = runtime / "workers"
             worker = workers / "worker-01"
@@ -457,6 +469,8 @@ class OptimizedSupervisorWatchdogTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nso-optimized-win-repeat-") as temporary:
             root = Path(temporary)
             runtime = root / "optimized-runtime"
+            for name in ("server_config.py", "server.conf"):
+                shutil.copy2(REPO_DIR / name, root / name)
             windows = runtime / "windows"
             workers = runtime / "workers"
             worker = workers / "worker-01"
@@ -565,6 +579,8 @@ class OptimizedSupervisorWatchdogTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nso-optimized-win-periodic-") as temporary:
             root = Path(temporary)
             runtime = root / "optimized-runtime"
+            for name in ("server_config.py", "server.conf"):
+                shutil.copy2(REPO_DIR / name, root / name)
             windows = runtime / "windows"
             workers = runtime / "workers"
             worker = workers / "worker-01"
