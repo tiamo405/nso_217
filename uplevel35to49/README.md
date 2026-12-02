@@ -70,7 +70,7 @@ Task ID cuối của module cũ: **23** (`TaskMatsurugi35`, uplevel35). Module m
 | 29 | `TaskSoba43` | Soba | 0 lv43 · 1 10 Dù ma tinh anh (#44 levelBoss=1, map 15); Lệnh bài 663 nếu có | 15 (map 41 cần lv45+) |
 | 30 | `TaskSoba45` | Soba | 0 lv45 · NVHN ×10 (AutoNvhn) · Tà Thú ×1 (TaThu) | 15 |
 | 31 | `TaskSoba47` | Soba | 0 lv47 · 1 200 Giỏ Cá hổ (item 264) từ Cá hổ #47 map 16 · 2 200 Giỏ Rắn tía (265) từ Rắn tía #48 map 68 | 41 |
-| 32 | `TaskSoba49` | Soba | 0 lv49 · 1 thác nước làng Chakumi (Cần câu 266 → Guốc gỗ 267) | 41 |
+| 32 | `TaskSoba49` | Soba | 0 lv49 · 1 "Tìm lại vật phẩm": câu ở thác (180,360) map 38 bằng Cần câu 266, trượt thì xin lại Soba | 41 |
 
 Map tăng cấp đổi bằng `-Dnso.uplevel49.levelmap.<ctaskId>=<map>`.
 
@@ -118,12 +118,11 @@ client (`Auto.java`, `Mob.java`, `TileMap.java`); và log chạy thật.
 | Tinh thể băng 236 (nhiệm vụ 26) | ✅ live: NẰM SẴN trên đất map 64, mỗi khu 3 viên tại (420,648) (60,336) (490,216); có viên không đứng tới được → bỏ, đổi khu. 100 viên / 16 phút / 16 lần đổi khu. Trả nhiệm vụ: Kirin thu cả 100 viên 236 |
 | 238 hay 239 tính tiến độ nhiệm vụ 27 | ✅ live: nhận nhiệm vụ 27 Kirin đưa 100 viên **237**; nhặt **238** trên đất → mất 1 viên 237, được 1 viên **239** (đã đóng băng); tiến độ server = số 239 |
 | Lệnh bài 663 có hoàn thành nhiệm vụ 29 không | ⚠️ chưa xác minh; dùng 1 lần nếu có trong túi, log kết quả |
-| Tọa độ thác nước + trình tự Cần câu (nhiệm vụ 32) | ❌ thiếu dữ liệu → mặc định dừng nhân vật, log tọa độ ô thác quét từ map 38 |
+| Câu cá nhiệm vụ 32 | ✅ live 2026-12-02 (acctest1): đứng mặt đất (180,360) map 38, `useItem` Cần câu → ~3s sau server gửi cmd 10 xóa cần (trượt); đứng lơ lửng (180,348) server chỉ trả cmd 11, không tác dụng. Soba menu 0/0 đưa lại cần (cmd 63 → cmd 8). Trúng (lần 7): cmd 8 thêm Guốc gỗ 267 + cmd 10 thu cần + server chuyển bước 2 (`STEP 32:1 -> 32:2 túi: +1 267; -1 266`), As35 về Soba trả → ctaskId 33 |
 
 ### Tùy chọn cho phần chưa xác minh
 
-- `-Dnso.uplevel49.waterfall=x,y` — đứng (x,y) ở map 38 rồi dùng Cần câu (sau khi xác minh trong game).
-- `-Dnso.uplevel49.waterfall.probe=true` — thử chân các thác quét từ dữ liệu map (mỗi chỗ 3 lần).
+- `-Dnso.uplevel49.waterfall=x,y` — đổi chỗ câu (mặc định 180,360); `-Dnso.uplevel49.s49.maxCasts` (mặc định 300 lần/phiên).
 - `-Dnso.uplevel49.lenhbai=false` — không dùng Lệnh bài hoàn thành ở nhiệm vụ 29.
 - `-Dnso.uplevel49.k38.map / k38.noDataMs`, `-Dnso.uplevel49.s43.noEliteMs`, `-Dnso.uplevel49.m35b.maxUses`,
   `-Dnso.uplevel49.nvhn.maxMs`, `-Dnso.uplevel49.tathu.maxMs`, `-Dnso.uplevel49.task.<tên>=<ctaskId>`.

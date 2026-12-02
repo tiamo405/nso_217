@@ -1,21 +1,20 @@
 /**
- * ctaskId 32 — Soba (npc 20, làng Chakumi map 38), "Rèn luyện ý chí", mốc level 49.
- * Bảng server: tasks[32] = [20@38, lv, -2@38, 20@38] -> bước giữa gắn chính map 38 (làng Chakumi).
+ * ctaskId 32 — Soba (npc 20, làng Chakumi map 38), "NV Rèn luyện ý chí", mốc level 49.
+ * Bảng server: tasks[32] = [20@38, lv, -2@38, 20@38]; bước live: 0 "Trình độ đạt cấp 49",
+ * 1 "Tìm lại vật phẩm", 2 "Báo cáo với Soba".
  *
- *  bước 0: đạt level 49 -> đánh quái map 41 (đổi bằng -Dnso.uplevel49.levelmap.32)
- *  bước 1: tìm vật phẩm ở thác nước làng Chakumi. Item (RMS vjitem): 266 Cần câu (type 24 = vật phẩm
- *          nhiệm vụ dùng được, "Vật phẩm nhiệm vụ"), 267 Guốc gỗ (type 25, "Đồ dùng của Soba").
+ *  bước 0: đạt level 49 -> As35.levelUp ở map 41 (đổi bằng -Dnso.uplevel49.levelmap.32)
+ *  bước 1: câu ở thác nước làng Chakumi:
+ *          đứng mặt đất (180,360) map 38 -> dùng Cần câu 266 (Service.useItem) -> đứng yên chờ kết quả.
+ *          Live 2026-12-02: đúng chỗ thì ~3s sau server gửi cmd 10 (xóa Cần câu khỏi túi = trượt); trúng thì
+ *          server chuyển sang bước 2 (As35 tự về Soba trả). Đứng lơ lửng (180,348) server chỉ trả cmd 11 (dùng
+ *          xong, không tác dụng, cần còn nguyên) -> phải đứng đúng mặt đất. Hết cần -> Soba menu 0/0 đưa lại
+ *          miễn phí (live: cmd 63 menu rồi cmd 8 thêm Cần câu). Trúng (live lần 7): cmd 8 thêm Guốc gỗ 267, cmd 10
+ *          thu Cần câu, bước -> 2. Nguồn tọa độ: AutoNv.cauCa của AUTO50_X1.
  *  bước cuối: As35 tự về Soba trả nhiệm vụ.
  *
- * Đã làm (có căn cứ): giữ Cần câu trong túi (túi -> rương -> xin lại Soba, đúng hướng dẫn nhiệm vụ); có
- * Guốc gỗ thì mang về Soba; quét ô thác nước của map 38 từ dữ liệu map (TileMap.types bit 32 = ô thác
- * nước, đúng bit client dùng để vẽ thác) và log tọa độ để xác minh.
- *
- * CHƯA XÁC MINH (không có trong source): đứng chỗ nào của thác và trình tự dùng Cần câu. Vì vậy mặc định
- * KHÔNG dùng Cần câu thử, mà dừng nhân vật với "THIẾU DỮ LIỆU" + tọa độ thác quét được. Bật thao tác khi
- * đã xác minh trong game:
- *   -Dnso.uplevel49.waterfall=x,y          đứng (x,y) trên map 38 rồi dùng Cần câu
- *   -Dnso.uplevel49.waterfall.probe=true   thử lần lượt chân các thác quét được (mỗi chỗ tối đa 3 lần)
+ * Tiến độ chỉ đọc từ server (task.index); restart giữa chừng tiếp tục câu ngay. Chỗ đứng đổi bằng
+ * -Dnso.uplevel49.waterfall=x,y, giới hạn lần câu mỗi phiên -Dnso.uplevel49.s49.maxCasts (mặc định 300).
  */
 final class TaskSoba49 extends Uplevel49Task implements Uplevel35to49.ServerTextListener {
     static final int TASK_ID = Integer.getInteger("nso.uplevel49.task.soba49", 32).intValue();
@@ -25,23 +24,19 @@ final class TaskSoba49 extends Uplevel49Task implements Uplevel35to49.ServerText
     static final int NPC_SOBA = 20;
     static final int ROD_ID = 266;
     static final int CLOG_ID = 267;
-    static final String WATERFALL = System.getProperty("nso.uplevel49.waterfall", "");
-    static final boolean PROBE = Boolean.getBoolean("nso.uplevel49.waterfall.probe");
-    static final int USES_PER_SPOT = 3;
+    static final int[] SPOT = parseSpot(System.getProperty("nso.uplevel49.waterfall", "180,360"));
+    static final int MAX_CASTS = Integer.getInteger("nso.uplevel49.s49.maxCasts", 300).intValue();
+    /** Server trả kết quả sau ~4s (thanh chờ); quá hạn mà cần còn nguyên = lần câu bị hủy. */
     static final long RESULT_WAIT_MS = 8000L;
-    /** Bit loại ô "thác nước" trong TileMap.types (TileMap.gameAA: maps[i] == 17 -> types[i] |= 32). */
-    static final int TILE_WATERFALL = 32;
+    static final int MAX_STALLS = 5;
+    static final int MAX_SOBA_ASKS = 3;
 
-    private boolean boxChecked;
+    private int casts;
+    private int stalls;
     private int sobaAsks;
     private long sobaAskAt;
-    private int[][] spots;
-    private int spotIndex;
-    private int usesAtSpot;
     private long useAt;
-    private int clogBefore;
     private int rodBefore;
-    private boolean scanLogged;
     private volatile String reply;
 
     int taskId() {
@@ -53,19 +48,17 @@ final class TaskSoba49 extends Uplevel49Task implements Uplevel35to49.ServerText
     }
 
     void reset() {
-        this.boxChecked = false;
+        this.casts = 0;
+        this.stalls = 0;
         this.sobaAsks = 0;
         this.sobaAskAt = 0L;
-        this.spots = null;
-        this.spotIndex = 0;
-        this.usesAtSpot = 0;
         this.useAt = 0L;
-        this.scanLogged = false;
         this.reply = null;
     }
 
     public void onServerText(String kind, String text) {
-        if (this.useAt > 0L && System.currentTimeMillis() - this.useAt < 12000L) {
+        long now = System.currentTimeMillis();
+        if (now - this.useAt < 12000L || now - this.sobaAskAt < 12000L) {
             this.reply = kind + ": " + text;
         }
     }
@@ -76,7 +69,7 @@ final class TaskSoba49 extends Uplevel49Task implements Uplevel35to49.ServerText
                 bot.levelUp(LEVEL_REQUIRED, LEVEL_MAP, -1);
                 return;
             case 1:
-                this.waterfall(bot, me, task);
+                this.fish(bot, me);
                 return;
             default:
                 Uplevel35to49.logEvery("s49-step", 10000L, "Soba49 bước " + task.index
@@ -84,171 +77,81 @@ final class TaskSoba49 extends Uplevel49Task implements Uplevel35to49.ServerText
         }
     }
 
-    private void waterfall(As35 bot, Char me, Task task) {
+    private void fish(As35 bot, Char me) {
         long now = System.currentTimeMillis();
+        int rods = Uplevel49Kit.countBag(me, ROD_ID);
         if (this.useAt > 0L) {
-            if (now - this.useAt < RESULT_WAIT_MS && Uplevel49Kit.countBag(me, CLOG_ID) == this.clogBefore) {
+            // Đứng yên tới khi server thu cần (trượt) hoặc quá hạn; trúng thì server đổi bước, tick này không tới đây.
+            if (rods == this.rodBefore && now - this.useAt < RESULT_WAIT_MS) {
                 return;
             }
-            Uplevel35to49.log("S49 KẾT QUẢ dùng Cần câu tại (" + me.cx + "," + me.cy + "): Guốc gỗ " + this.clogBefore
-                    + " -> " + Uplevel49Kit.countBag(me, CLOG_ID) + ", Cần câu " + this.rodBefore + " -> "
-                    + Uplevel49Kit.countBag(me, ROD_ID) + " | lời server: " + (this.reply == null ? "-" : this.reply)
+            this.stalls = rods == this.rodBefore ? this.stalls + 1 : 0;
+            Uplevel35to49.log("S49 KẾT QUẢ lần " + this.casts + " tại (" + me.cx + "," + me.cy + ") sau "
+                    + (now - this.useAt) + "ms: Cần câu " + this.rodBefore + " -> " + rods + ", Guốc gỗ "
+                    + Uplevel49Kit.countBag(me, CLOG_ID) + " | lời server: " + (this.reply == null ? "-" : this.reply)
                     + " | " + As35.describeTask(me));
             this.useAt = 0L;
-        }
-        if (Uplevel49Kit.countBag(me, CLOG_ID) > 0) {
-            Uplevel35to49.logEvery("s49-clog", 30000L, "S49 có Guốc gỗ (id " + CLOG_ID + ") -> mang về Soba");
-            bot.talkToTaskNpc("mang Guốc gỗ về Soba");
-            return;
-        }
-        Item rod = Uplevel35Support.findItem(me.arrItemBag, ROD_ID);
-        if (rod == null) {
-            this.noRod(bot, me);
-            return;
+            if (this.stalls >= MAX_STALLS) {
+                bot.finish("nhiệm vụ 32: " + MAX_STALLS + " lần dùng Cần câu liên tiếp server không phản hồi"
+                        + " (cần không mất, bước không đổi) tại (" + me.cx + "," + me.cy + "); lời server: " + this.reply);
+                return;
+            }
         }
         if (!bot.goMap(VILLAGE_MAP)) {
             Uplevel35to49.logEvery("s49-route", 10000L, "S49 đi làng Chakumi map " + VILLAGE_MAP);
             return;
         }
-        if (this.spots == null) {
-            this.spots = this.resolveSpots();
-            this.spotIndex = 0;
-            this.usesAtSpot = 0;
-        }
-        if (this.spots.length == 0) {
-            bot.finish("THIẾU DỮ LIỆU nhiệm vụ 32: chưa xác minh chỗ đứng ở thác nước làng Chakumi và trình tự dùng"
-                    + " Cần câu; thác quét từ map 38: " + describeWaterfalls()
-                    + ". Xác minh trong game rồi chạy với -Dnso.uplevel49.waterfall=x,y");
+        Item rod = Uplevel35Support.findItem(me.arrItemBag, ROD_ID);
+        if (rod == null) {
+            this.askSoba(bot, me, now);
             return;
         }
-        if (this.usesAtSpot >= USES_PER_SPOT) {
-            ++this.spotIndex;
-            this.usesAtSpot = 0;
-        }
-        if (this.spotIndex >= this.spots.length) {
-            bot.finish("nhiệm vụ 32: đã dùng Cần câu ở " + this.spots.length + " chỗ (mỗi chỗ " + USES_PER_SPOT
-                    + " lần) không có Guốc gỗ / server không đổi bước; lời server cuối: " + this.reply);
+        this.sobaAsks = 0;
+        if (this.casts >= MAX_CASTS) {
+            bot.finish("nhiệm vụ 32: đã câu " + this.casts + " lần chưa xong bước (giới hạn -Dnso.uplevel49.s49.maxCasts)");
             return;
         }
-        int x = this.spots[this.spotIndex][0];
-        int y = this.spots[this.spotIndex][1];
-        if (Math.abs(me.cx - x) > 24 || Math.abs(me.cy - y) > 72) {
-            Uplevel35to49.logEvery("s49-walk", 5000L, "S49 đi tới thác (" + x + "," + y + ") từ " + me.cx + "," + me.cy);
-            Char.fieldAC(x, y);
+        if (Math.abs(me.cx - SPOT[0]) > 24 || Math.abs(me.cy - SPOT[1]) > 6) {
+            Uplevel35to49.logEvery("s49-walk", 5000L, "S49 đi tới thác (" + SPOT[0] + "," + SPOT[1] + ") từ "
+                    + me.cx + "," + me.cy);
+            Char.fieldAC(SPOT[0], SPOT[1]);
             return;
         }
-        this.useAt = now;
+        ++this.casts;
         this.reply = null;
-        ++this.usesAtSpot;
-        this.clogBefore = Uplevel49Kit.countBag(me, CLOG_ID);
-        this.rodBefore = Uplevel49Kit.countBag(me, ROD_ID);
-        Uplevel35to49.log("S49 DÙNG Cần câu id=" + ROD_ID + " bagIndex=" + rod.indexUI + " tại (" + me.cx + "," + me.cy
-                + ") chỗ " + (this.spotIndex + 1) + "/" + this.spots.length + " lần " + this.usesAtSpot);
+        this.rodBefore = rods;
+        this.useAt = now;
+        Uplevel35to49.log("S49 CÂU lần " + this.casts + " Cần câu bagIndex=" + rod.indexUI + " tại (" + me.cx + ","
+                + me.cy + ")");
         Service.gI().useItem(rod.indexUI);
     }
 
-    /** Điểm dùng Cần câu: cấu hình -D, hoặc (khi bật probe) chân các thác quét từ dữ liệu map. */
-    private int[][] resolveSpots() {
-        if (!this.scanLogged) {
-            this.scanLogged = true;
-            Uplevel35to49.log("S49 THÁC NƯỚC map " + TileMap.mapID + " (" + TileMap.mapName + ") quét TileMap.types bit "
-                    + TILE_WATERFALL + ": " + describeWaterfalls());
-        }
-        if (WATERFALL.length() > 0) {
-            String[] parts = WATERFALL.split(",");
-            try {
-                return new int[][] {{Integer.parseInt(parts[0].trim()), Integer.parseInt(parts[1].trim())}};
-            } catch (Exception ex) {
-                Uplevel35to49.log("S49 -Dnso.uplevel49.waterfall=" + WATERFALL + " sai định dạng x,y: " + ex);
-                return new int[0][];
-            }
-        }
-        if (PROBE) {
-            return scanWaterfalls();
-        }
-        return new int[0][];
-    }
-
-    /** Mỗi cụm cột liền nhau có ô thác nước -> {x giữa cụm, y = mép dưới ô thác thấp nhất}. */
-    static int[][] scanWaterfalls() {
-        int[] types = TileMap.types;
-        int w = TileMap.tmw;
-        int h = TileMap.tmh;
-        int size = TileMap.size;
-        if (types == null || w <= 0 || h <= 0) {
-            return new int[0][];
-        }
-        int[] bottom = new int[w];
-        for (int x = 0; x < w; x++) {
-            bottom[x] = -1;
-            for (int y = 0; y < h; y++) {
-                int i = y * w + x;
-                if (i < types.length && (types[i] & TILE_WATERFALL) == TILE_WATERFALL) {
-                    bottom[x] = y;
-                }
-            }
-        }
-        java.util.Vector out = new java.util.Vector();
-        int x = 0;
-        while (x < w) {
-            if (bottom[x] < 0) {
-                x++;
-                continue;
-            }
-            int start = x;
-            int low = bottom[x];
-            while (x < w && bottom[x] >= 0) {
-                low = Math.max(low, bottom[x]);
-                x++;
-            }
-            int mid = (start + x) * size / 2;
-            out.addElement(new int[] {mid, (low + 1) * size});
-        }
-        int[][] result = new int[out.size()][];
-        for (int i = 0; i < result.length; i++) {
-            result[i] = (int[]) out.elementAt(i);
-        }
-        return result;
-    }
-
-    static String describeWaterfalls() {
-        int[][] spots = scanWaterfalls();
-        if (spots.length == 0) {
-            return "không có ô thác nước";
-        }
-        StringBuffer out = new StringBuffer();
-        for (int i = 0; i < spots.length; i++) {
-            out.append(i == 0 ? "" : " ").append('(').append(spots[i][0]).append(',').append(spots[i][1]).append(')');
-        }
-        return out.toString();
-    }
-
-    /** Mất Cần câu: rương -> xin lại Soba (hướng dẫn nhiệm vụ) tối đa 3 lần -> dừng nhân vật. */
-    private void noRod(As35 bot, Char me) {
-        if (!this.boxChecked) {
-            this.boxChecked = true;
-            Item fromBox = Uplevel35Support.takeFromBox(ROD_ID);
-            Uplevel35to49.log("S49 túi không có Cần câu -> rương: " + (fromBox == null ? "không có" : "đã lấy"));
+    /** Hết Cần câu (trượt thì server thu): Soba đưa lại miễn phí, menu 0/0 như AUTO50. Cooldown 8s, tối đa 3 lần liền. */
+    private void askSoba(As35 bot, Char me, long now) {
+        if (now - this.sobaAskAt < 8000L) {
             return;
         }
-        if (this.sobaAsks >= 3) {
-            bot.finish("nhiệm vụ 32: không có Cần câu (266) trong túi/rương, Soba không đưa lại; túi "
-                    + Uplevel49Kit.describeBag(me));
-            return;
-        }
-        if (!bot.goMap(VILLAGE_MAP)) {
+        if (this.sobaAsks >= MAX_SOBA_ASKS) {
+            bot.finish("nhiệm vụ 32: xin Soba " + this.sobaAsks + " lần không nhận được Cần câu (266); lời server: "
+                    + this.reply + "; túi " + Uplevel49Kit.describeBag(me));
             return;
         }
         Npc npc = Uplevel35Support.walkToNpc(NPC_SOBA);
-        long now = System.currentTimeMillis();
-        if (npc == null || now - this.sobaAskAt < 8000L) {
+        if (npc == null) {
+            Uplevel35to49.logEvery("s49-soba", 5000L, "S49 hết Cần câu -> đi tới Soba");
             return;
         }
         this.sobaAskAt = now;
         ++this.sobaAsks;
-        Uplevel35to49.log("S49 xin lại Cần câu Soba lần " + this.sobaAsks);
-        GameScr.fieldAB(NPC_SOBA, 0, 0);
-        Service.gI().getTask(NPC_SOBA, 0, -1);
-        LockGame.fieldAO();
+        this.reply = null;
+        Uplevel35to49.log("S49 xin Cần câu Soba lần " + this.sobaAsks + " (đã câu " + this.casts + " lần)");
+        me.npcFocus = npc;
+        Service.gI().openMenu(NPC_SOBA);
+        Service.gI().menu((byte) 0, NPC_SOBA, 0, 0);
+    }
+
+    static int[] parseSpot(String value) {
+        String[] parts = value.split(",");
+        return new int[] {Integer.parseInt(parts[0].trim()), Integer.parseInt(parts[1].trim())};
     }
 }
