@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 # Script cấu hình tham số cho optimized workers
+# NSO_NATIVE_BIN (script gọi đặt trước khi source): binary native-image của runtime; có thì chạy thay java.
+source "$(dirname -- "${BASH_SOURCE[0]}")/../../scripts/native-common.sh"
+NSO_NATIVE_ACTIVE=0
+if [[ -n "${NSO_NATIVE_BIN:-}" ]] && nso_use_native "$NSO_NATIVE_BIN"; then NSO_NATIVE_ACTIVE=1; fi
 export JAVA_BIN=${JAVA_BIN:-java}
 export JAVA_XMS=${JAVA_XMS:-8m}
 export JAVA_XMX=${JAVA_XMX:-36m}
@@ -10,6 +14,7 @@ export JAVA_XMX=${JAVA_XMX:-36m}
 # -XX:CICompilerCount=2: giảm số luồng biên dịch JIT chạy ngầm
 # TieredStopAtLevel=1 (chỉ JIT C1) + code cache 16m + MALLOC_ARENA_MAX=2: RSS ~78MB -> ~52MB (đo 2026-12-01)
 export JAVA_OPTS=${JAVA_OPTS:-"-XX:+UseSerialGC -XX:MinHeapFreeRatio=5 -XX:MaxHeapFreeRatio=10 -Djava.awt.headless=true -Xss256k -XX:CICompilerCount=2 -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=16m"}
+if (( NSO_NATIVE_ACTIVE )); then JAVA_OPTS=$(nso_strip_xx "$JAVA_OPTS"); fi
 export MALLOC_ARENA_MAX=${MALLOC_ARENA_MAX:-2}
 
 # Các tham số tinh chỉnh hiệu năng NSO Optimized Runtime:

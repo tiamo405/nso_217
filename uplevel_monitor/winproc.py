@@ -141,7 +141,8 @@ def matches(pid: int, needles: list[str]) -> bool:
         return False
     line = cmdline(pid)
     if line is None:
-        return (image_name(pid) or "") in WORKER_IMAGES
+        image = image_name(pid) or ""
+        return image in WORKER_IMAGES or image.startswith("nso-")  # nso-*.exe: binary native-image
     line = _norm(line)
     return all(_norm(n) in line for n in needles)
 

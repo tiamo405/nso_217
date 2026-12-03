@@ -74,6 +74,9 @@ if [[ ! -f "$BUILD_DIR/OptimizedMain.class" ]]; then
   exit 1
 fi
 
+# Binary native-image (RAM ~12MB/worker thay vì ~40MB JVM); không có GraalVM thì bỏ qua. Xem NATIVE.md.
+"$REPO_DIR/scripts/native-build.sh" "$BUILD_DIR" "$STAGING_DIR/native/nso-optimized"
+
 if [[ -d "$OPTIMIZED_BUILD_DIR" ]]; then
   mv -- "$OPTIMIZED_BUILD_DIR" "$BACKUP_DIR"
 fi

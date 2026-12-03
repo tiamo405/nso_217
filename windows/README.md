@@ -12,6 +12,7 @@ web monitor đọc được như trên Ubuntu. Các script `.sh` cũ không bị
 | Python 3.8+ | mọi lệnh `.cmd`, monitor | bản python.org, tick "Add to PATH" (dùng `py -3` nếu có) |
 | Git for Windows | chỉ lệnh **build** | build chạy chính `build.sh` cũ bằng Git Bash (cần `bash`, `sed`, `find`, `patch`) |
 | `psutil` (tùy chọn) | xác minh PID đúng worker, CPU/RAM | `py -3 -m pip install psutil`; không có thì dùng Win32 API |
+| GraalVM 21 + VS Build Tools (tùy chọn) | worker chạy bằng binary native, RAM ~1/3 so với `java` | xem [NATIVE.md](../NATIVE.md) |
 
 Git Bash tự tìm theo `git.exe` hoặc `C:\Program Files\Git\bin\bash.exe`; đường khác thì
 `set NSO_BASH=D:\Git\bin\bash.exe`. Không dùng `bash` của WSL.

@@ -636,7 +636,7 @@ class HeadlessManager(ManagerCommon):
                 code, output = await self._capture(
                     str(build_script),
                     str(worker_count),
-                    timeout=300,
+                    timeout=600,  # build có thêm native-image (~2 phút)
                     server=selected_server,
                     proxy_workers_per_proxy=self.proxy_workers_per_proxy(),
                 )

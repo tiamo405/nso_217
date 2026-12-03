@@ -105,6 +105,7 @@ START_DELAY = int(os.environ.get("START_DELAY", "3"))
 # Chỉ còn 1 server game duy nhất.
 sys.path.insert(0, str(REPO_DIR))
 from server_config import DEFAULT_SERVER as SERVER_NAME  # noqa: E402
+import native_launch  # noqa: E402
 try:
     STALE_LOG_SECONDS = max(0, int(os.environ.get("STALE_LOG_SECONDS", "300")))
 except ValueError:
@@ -340,7 +341,8 @@ def scan_process_cmdlines() -> Dict[int, str]:
     for proc in psutil.process_iter(["name"]):
         try:
             name = (proc.info.get("name") or "").casefold()
-            if "java" not in name and "python" not in name and "py.exe" not in name:
+            if ("java" not in name and "python" not in name and "py.exe" not in name
+                    and not native_launch.is_native_image_name(name)):
                 continue
             args = proc.cmdline()
         except Exception:
@@ -969,9 +971,12 @@ def _cmd_start_inner(args: Any) -> int:
             "-Dnso.nvhn.headless=true",
             f"-Dnso.log.timestamp={LOG_TIMESTAMP}",
             f"-Duser.home={home_dir.as_posix()}",
+            f"-Dnso.account.file={worker_dir / 'account.csv'}",
             "-cp", classpath,
             "OptimizedMain",
         ]
+        # Có build/native/nso-optimized.exe (build tạo khi có GraalVM) thì chạy nó thay java.
+        cmd = native_launch.launch_command(BUILD_DIR, "optimized", cmd)
 
         try:
             worker_env = os.environ.copy()

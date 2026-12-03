@@ -13,6 +13,7 @@ PROXY_FILE=${PROXY_TK_FILE:-"$REPO_DIR/proxy-tk.txt"}
 PROXY_GROUP_SIZE=${NSO_PROXY_WORKERS_PER_PROXY:-6}
 PROXY_SUPPORT_SCRIPT="$SCRIPT_DIR/proxy_support.py"
 
+NSO_NATIVE_BIN="$(dirname -- "$CLASSES_DIR")/native/nso-optimized"
 source "$SCRIPT_DIR/tuning-options.sh"
 # Chỉ còn 1 server game duy nhất.
 NSO_SERVER=${NSO_SERVER:-$(sed -n 's/^NSO_SERVER=//p' "$SCRIPT_DIR/../../server.conf")}
@@ -241,6 +242,7 @@ for worker_dir in "${worker_dirs[@]}"; do
         "-Dnso.worker.name=$worker_name" \
         "-Dnso.nvhn.error.dir=$RUNTIME_DIR/run/nvhn-errors" \
         "-Duser.home=$worker_dir/home" \
+        "-Dnso.account.file=$worker_dir/account.csv" \
         -cp "$worker_dir:$CLASSES_DIR" \
         OptimizedMain \
         >>"$worker_dir/stdout.log" \

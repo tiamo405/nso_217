@@ -62,7 +62,11 @@ public final class TaThuAccountManager implements Runnable {
     private static void loadAccounts() {
         InputStream input = null;
         try {
-            input = TaThuAccountManager.class.getResourceAsStream("/account.csv");
+            // Binary native-image không có classpath: worker truyền đường dẫn account.csv riêng qua nso.account.file.
+            String accountFile = System.getProperty("nso.account.file");
+            input = accountFile != null && new File(accountFile).isFile()
+                    ? new java.io.FileInputStream(accountFile)
+                    : TaThuAccountManager.class.getResourceAsStream("/account.csv");
             if (input == null) {
                 return;
             }

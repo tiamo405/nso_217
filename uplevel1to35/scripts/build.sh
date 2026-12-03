@@ -109,6 +109,9 @@ if [[ "${UPLEVEL1TO35_KEEP_STAGING:-0}" != 1 ]]; then
     rm -rf -- "$WORK_SRC_DIR" "$SOURCES_FILE"
 fi
 
+# Binary native-image (RAM ~12MB/worker thay vì ~40MB JVM); không có GraalVM thì bỏ qua. Xem NATIVE.md.
+"$REPO_DIR/scripts/native-build.sh" "$STAGE_CLASSES_DIR" "$STAGING_DIR/native/nso-uplevel1to35"
+
 if [[ -d "$BUILD_DIR" ]]; then
     mv -- "$BUILD_DIR" "$BACKUP_DIR"
 fi

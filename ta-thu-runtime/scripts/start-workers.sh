@@ -5,7 +5,7 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 TA_THU_DIR=$(cd -- "$SCRIPT_DIR/.." && pwd)
 WORKERS_DIR=${TA_THU_WORKERS_DIR:-${HEADLESS_WORKERS_DIR:-"$TA_THU_DIR/workers"}}
 CLASSES_DIR=${TA_THU_CLASSES_DIR:-"$TA_THU_DIR/build/classes"}
-JAVA_BIN=${JAVA_BIN:-java}
+NSO_NATIVE_BIN="$(dirname -- "$CLASSES_DIR")/native/nso-ta-thu"
 JAVA_XMS=${JAVA_XMS:-8m}
 JAVA_XMX=${JAVA_XMX:-48m}
 JAVA_OPTS=${JAVA_OPTS:-"-XX:+UseSerialGC -XX:MinHeapFreeRatio=5 -XX:MaxHeapFreeRatio=10 -Djava.awt.headless=true -Xss256k -XX:CICompilerCount=2 -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=16m"}
@@ -225,6 +225,7 @@ for worker_dir in "${worker_dirs[@]}"; do
         "-Dnso.server=$NSO_SERVER" \
         "-Dta.thu.stage=$TA_THU_STAGE" \
         "-Duser.home=$worker_dir/home" \
+        "-Dnso.account.file=$worker_dir/account.csv" \
         -cp "$worker_dir:$CLASSES_DIR" \
         OptimizedMain \
         >>"$worker_dir/stdout.log" \

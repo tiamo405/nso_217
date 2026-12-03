@@ -128,6 +128,9 @@ if [[ ! -f "$CLASSES_DIR/OptimizedMain.class" || ! -f "$CLASSES_DIR/TaThuAccount
     exit 1
 fi
 
+# Binary native-image (RAM ~12MB/worker thay vì ~40MB JVM); không có GraalVM thì bỏ qua. Xem NATIVE.md.
+"$REPO_DIR/scripts/native-build.sh" "$CLASSES_DIR" "$STAGING_DIR/native/nso-ta-thu"
+
 if [[ -d "$BUILD_ROOT" ]]; then
     mv -- "$BUILD_ROOT" "$BACKUP_DIR"
 fi

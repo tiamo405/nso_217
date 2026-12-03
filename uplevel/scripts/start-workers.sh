@@ -8,6 +8,10 @@ BUILD_DIR=$(realpath -m -- "${UPLEVEL_BUILD_DIR:-"$UPLEVEL_DIR/build"}")
 CLASSES_DIR="$BUILD_DIR/classes"
 RUN_DIR=${UPLEVEL_RUN_DIR:-"$UPLEVEL_DIR/run"}
 WORKERS_DIR=${UPLEVEL_WORKERS_DIR:-"$UPLEVEL_DIR/workers"}
+source "$REPO_DIR/scripts/native-common.sh"
+# Có binary native-image (build tạo khi có GraalVM) thì chạy nó thay java; JAVA_BIN=java hoặc NSO_NATIVE=0 để ép JVM.
+NSO_NATIVE_ACTIVE=0
+if nso_use_native "$BUILD_DIR/native/nso-uplevel"; then NSO_NATIVE_ACTIVE=1; fi
 JAVA_BIN=${JAVA_BIN:-java}
 JAVA_XMS=${JAVA_XMS:-8m}
 JAVA_XMX=${JAVA_XMX:-36m}
@@ -20,6 +24,8 @@ JAVA_OPTS=${JAVA_OPTS:-}
 # ~110MB -> ~55MB/worker (đo 2026-12-01). JAVA_TUNING= (rỗng) để dùng mặc định JVM; JAVA_OPTS đứng sau nên ghi đè được.
 JAVA_TUNING=${JAVA_TUNING-"-XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=16m -Xss256k -XX:MaxMetaspaceSize=32m"}
 JAVA_OPTS="$JAVA_TUNING $JAVA_OPTS"
+# Binary native không hiểu cờ -XX của JVM.
+if (( NSO_NATIVE_ACTIVE )); then JAVA_OPTS=$(nso_strip_xx "$JAVA_OPTS"); fi
 export MALLOC_ARENA_MAX=${MALLOC_ARENA_MAX:-2}
 # true: mỗi nhân vật một JVM (worker-loop.sh), tránh static của nhân vật trước dính sang nhân vật sau.
 PROCESS_PER_CHARACTER=${UPLEVEL_PROCESS_PER_CHARACTER:-true}
@@ -190,6 +196,7 @@ for worker_dir in "${worker_dirs[@]}"; do
         -Dnso.uplevel.upgrade.safe="${UPLEVEL_UPGRADE_SAFE:-false}" \
         -Dnso.process.per.character="$PROCESS_PER_CHARACTER" \
         -Duser.home="$worker_dir/home" \
+        -Dnso.account.file="$worker_dir/account.csv" \
         -cp "$worker_dir:$CLASSES_DIR" \
         OptimizedMain \
         >>"$worker_dir/stdout.log" 2>>"$worker_dir/java-errors.log" &

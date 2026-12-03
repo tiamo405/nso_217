@@ -4,7 +4,7 @@ set -euo pipefail
 RUNTIME_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 CLASSES_DIR="$RUNTIME_DIR/build/classes"
 RUNTIME_HOME=${TA_THU_HOME:-"$RUNTIME_DIR/run/home"}
-JAVA_BIN=${JAVA_BIN:-java}
+NSO_NATIVE_BIN="$RUNTIME_DIR/build/native/nso-ta-thu"
 JAVA_XMS=${JAVA_XMS:-8m}
 JAVA_XMX=${JAVA_XMX:-48m}
 TA_THU_STAGE=${TA_THU_STAGE:-full}

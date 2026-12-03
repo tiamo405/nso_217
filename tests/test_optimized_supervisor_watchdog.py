@@ -25,7 +25,8 @@ class OptimizedSupervisorWatchdogTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nso-optimized-win-stop-") as temporary:
             root = Path(temporary)
             runtime = root / "optimized-runtime"
-            for name in ("server_config.py", "server.conf"):
+            for name in ("server_config.py", "server.conf", "native_launch.py", "scripts/native-common.sh"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(REPO_DIR / name, root / name)
             windows = runtime / "windows"
             worker = runtime / "workers" / "worker-01"
@@ -72,7 +73,8 @@ class OptimizedSupervisorWatchdogTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nso-optimized-stop-") as temporary:
             root = Path(temporary)
             runtime = root / "optimized-runtime"
-            for name in ("server_config.py", "server.conf"):
+            for name in ("server_config.py", "server.conf", "native_launch.py", "scripts/native-common.sh"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(REPO_DIR / name, root / name)
             scripts = runtime / "scripts"
             workers = runtime / "workers"
@@ -127,7 +129,8 @@ class OptimizedSupervisorWatchdogTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nso-optimized-stale-") as temporary:
             root = Path(temporary)
             runtime = root / "optimized-runtime"
-            for name in ("server_config.py", "server.conf"):
+            for name in ("server_config.py", "server.conf", "native_launch.py", "scripts/native-common.sh"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(REPO_DIR / name, root / name)
             scripts = runtime / "scripts"
             workers = runtime / "workers"
@@ -207,7 +210,8 @@ class OptimizedSupervisorWatchdogTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nso-optimized-repeat-") as temporary:
             root = Path(temporary)
             runtime = root / "optimized-runtime"
-            for name in ("server_config.py", "server.conf"):
+            for name in ("server_config.py", "server.conf", "native_launch.py", "scripts/native-common.sh"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(REPO_DIR / name, root / name)
             scripts = runtime / "scripts"
             workers = runtime / "workers"
@@ -289,7 +293,8 @@ class OptimizedSupervisorWatchdogTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nso-optimized-periodic-") as temporary:
             root = Path(temporary)
             runtime = root / "optimized-runtime"
-            for name in ("server_config.py", "server.conf"):
+            for name in ("server_config.py", "server.conf", "native_launch.py", "scripts/native-common.sh"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(REPO_DIR / name, root / name)
             scripts = runtime / "scripts"
             workers = runtime / "workers"
@@ -366,7 +371,8 @@ class OptimizedSupervisorWatchdogTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nso-optimized-win-stale-") as temporary:
             root = Path(temporary)
             runtime = root / "optimized-runtime"
-            for name in ("server_config.py", "server.conf"):
+            for name in ("server_config.py", "server.conf", "native_launch.py", "scripts/native-common.sh"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(REPO_DIR / name, root / name)
             windows = runtime / "windows"
             workers = runtime / "workers"
@@ -469,7 +475,8 @@ class OptimizedSupervisorWatchdogTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nso-optimized-win-repeat-") as temporary:
             root = Path(temporary)
             runtime = root / "optimized-runtime"
-            for name in ("server_config.py", "server.conf"):
+            for name in ("server_config.py", "server.conf", "native_launch.py", "scripts/native-common.sh"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(REPO_DIR / name, root / name)
             windows = runtime / "windows"
             workers = runtime / "workers"
@@ -579,7 +586,8 @@ class OptimizedSupervisorWatchdogTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nso-optimized-win-periodic-") as temporary:
             root = Path(temporary)
             runtime = root / "optimized-runtime"
-            for name in ("server_config.py", "server.conf"):
+            for name in ("server_config.py", "server.conf", "native_launch.py", "scripts/native-common.sh"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(REPO_DIR / name, root / name)
             windows = runtime / "windows"
             workers = runtime / "workers"

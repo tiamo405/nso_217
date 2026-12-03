@@ -27,6 +27,7 @@ TA_THU_DIR = SCRIPT_DIR.parent
 REPO_DIR = TA_THU_DIR.parent
 sys.path.insert(0, str(REPO_DIR))
 from server_config import DEFAULT_SERVER  # noqa: E402  (đã tính env NSO_SERVER)
+import native_launch  # noqa: E402
 WORKERS_DIR = Path(
     os.environ.get("TA_THU_WORKERS_DIR", TA_THU_DIR / "workers")
 ).resolve()
@@ -303,7 +304,8 @@ def build_workers(count: int) -> None:
 def java_command(worker: Path) -> list[str]:
     classpath = os.pathsep.join((str(worker), str(CLASSES_DIR)))
     server = DEFAULT_SERVER
-    return [
+    # Có build/native/nso-ta-thu.exe (build tạo khi có GraalVM) thì chạy nó thay java.
+    return native_launch.launch_command(CLASSES_DIR.parent, "ta-thu", [
         JAVA_BIN,
         f"-Xms{JAVA_XMS}",
         f"-Xmx{JAVA_XMX}",
@@ -332,10 +334,11 @@ def java_command(worker: Path) -> list[str]:
         f"-Dta.thu.stage={os.environ.get('TA_THU_STAGE', 'full')}",
         f"-Dta.thu.state.dir={STATE_DIR}",
         f"-Duser.home={worker / 'home'}",
+        f"-Dnso.account.file={worker / 'account.csv'}",
         "-cp",
         classpath,
         "OptimizedMain",
-    ]
+    ])
 
 
 def start_workers(values: list[str], delay: int) -> int:

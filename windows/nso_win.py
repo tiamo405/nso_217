@@ -26,6 +26,7 @@ WIN_DIR = Path(__file__).resolve().parent
 REPO_DIR = WIN_DIR.parent
 sys.path.insert(0, str(REPO_DIR))
 from uplevel_monitor import winproc  # noqa: E402
+import native_launch  # noqa: E402
 from server_config import DEFAULT_SERVER  # noqa: E402  (server.conf ở gốc repo)
 sys.path.insert(0, str(REPO_DIR / "uplevel" / "scripts"))
 import proxy_assign  # noqa: E402  (uplevel/scripts/proxy_assign.py, dùng chung uplevel + uplevel35)
@@ -283,9 +284,10 @@ def java_command(rt: Runtime, worker_dir: Path, opts: dict[str, str]) -> list[st
             ("nso.process.per.character", env("UPLEVEL35_PROCESS_PER_CHARACTER", "true")),
         ]
     cmd += [f"-D{k}={v}" for k, v in props]
-    cmd += [f"-Duser.home={worker_dir / 'home'}", "-cp", os.pathsep.join([str(worker_dir), str(rt.classes)]),
-            "OptimizedMain"]
-    return cmd
+    cmd += [f"-Duser.home={worker_dir / 'home'}", f"-Dnso.account.file={worker_dir / 'account.csv'}",
+            "-cp", os.pathsep.join([str(worker_dir), str(rt.classes)]), "OptimizedMain"]
+    # Có build/native/nso-<runtime>.exe (build.sh tạo khi có GraalVM) thì chạy nó thay java.
+    return native_launch.launch_command(rt.build_dir, rt.name, cmd)
 
 
 def parse_start_args(rt: Runtime, args: list[str]) -> tuple[dict[str, str], int, list[str]]:

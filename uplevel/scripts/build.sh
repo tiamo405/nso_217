@@ -53,6 +53,9 @@ if [[ -f "$REPO_DIR/delllllllllll.txt" ]]; then
 fi
 rm -rf -- "$WORK_SRC_DIR" "$SOURCES_FILE"
 
+# Binary native-image (RAM ~12MB/worker thay vì ~40MB JVM); không có GraalVM thì bỏ qua. Xem NATIVE.md.
+"$REPO_DIR/scripts/native-build.sh" "$CLASSES_DIR" "$STAGING_DIR/native/nso-uplevel"
+
 if [[ -d "$BUILD_DIR" ]]; then
   mv -- "$BUILD_DIR" "$BACKUP_DIR"
 fi
