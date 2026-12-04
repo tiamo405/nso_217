@@ -374,7 +374,8 @@ public abstract class Auto {
     }
 
     private static boolean fieldAA(Mob var0, int var1) {
-        if (var0.templateId == 202 && var0.status == 8) {
+        // 224 Người tuyết (sự kiện Noel): đánh không mất máu, bot khóa mục tiêu mãi.
+        if (var0.templateId == 202 && var0.status == 8 || var0.templateId == 224) {
             return false;
         } else {
             return var1 < 0 || var0.templateId == var1;
