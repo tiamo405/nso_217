@@ -17,6 +17,10 @@ và 3 mốc thời gian để phát hiện worker bị ngắt:
 | Heartbeat | lần cuối bot ghi `home/status.properties` (5 giây/lần) | JVM treo hoặc chết |
 | Tiến triển | lần cuối exp/level/nhiệm vụ/map đổi | bot sống nhưng đứng yên |
 
+Lỗi đăng nhập (server sập, bị từ chối, quá 60s chưa vào game) **không** làm Heartbeat trễ: uplevel thử lại
+chính tài khoản đó mãi (10s, 20s… tối đa 60s/lần), không bỏ tài khoản. Cột trạng thái hiện
+"đang đăng nhập · lỗi N lần" (rê chuột xem lý do); N về 0 khi vào game. Người xem quyết định dừng worker.
+
 Nguồn dữ liệu: `home/status.properties` do `uplevel/overrides/UplevelStatus.java` ghi (uplevel35 build copy
 cùng file này). Worker chạy bản build cũ chưa có file này thì monitor đọc dòng `STATE` cuối trong log
 (cột trạng thái ghi "từ log", thiếu hành trang/lượng/xu/yên) — build lại để có đủ.

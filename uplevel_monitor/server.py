@@ -231,6 +231,8 @@ def worker_snapshot(runtime: str, worker_dir: Path) -> dict[str, object]:
         "phase": "login" if stale_pid else status.get("phase", "-"),
         "account": account,
         "account_index": acc_index + 1 if acc_index is not None else None,
+        "login_fails": None if stale_pid else _to_int(status.get("loginFails")),
+        "login_error": "" if stale_pid else status.get("loginError", ""),
         "account_total": len(accounts) if accounts is not None else None,
         "name": status.get("name", "-"),
         "level": _to_int(status.get("level")),

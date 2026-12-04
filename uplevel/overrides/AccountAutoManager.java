@@ -11,8 +11,10 @@ import java.util.Vector;
 
 /** Sequential account/character runner for daily missions. */
 public final class AccountAutoManager implements Runnable {
-    private static final int MAX_CONNECT_RETRIES = 3;
     private static final long CONNECT_RETRY_DELAY = 10000L;
+    private static final long MAX_LOGIN_RETRY_DELAY = 60000L;
+    /** Gửi login mà quá hạn này chưa vào game -> thử lại (server im lặng hoặc từ chối mà không đóng socket). */
+    private static final long LOGIN_TIMEOUT = 60000L;
     private static final Vector usernames = new Vector();
     private static final Vector passwords = new Vector();
     private static int accountIndex;
@@ -33,7 +35,13 @@ public final class AccountAutoManager implements Runnable {
     private static boolean postDailyProcessing;
     private static boolean reconnecting;
     private static int disconnectRetryCount;
-    private static int connectRetryCount;
+    /**
+     * Lỗi đăng nhập liên tiếp (không kết nối được / bị từ chối / quá hạn), về 0 khi vào game.
+     * Uplevel không bao giờ bỏ tài khoản vì lỗi đăng nhập: thử lại mãi, web monitor hiện số này để người quyết.
+     */
+    static volatile int loginFails;
+    static volatile String loginError = "";
+    private static int loginGeneration;
     private static volatile int progressMonitorGeneration;
     private static volatile String lastProgressSnapshot = "";
     private static volatile long lastProgressLog;
@@ -61,7 +69,7 @@ public final class AccountAutoManager implements Runnable {
         switching = true;
         reconnecting = false;
         disconnectRetryCount = 0;
-        connectRetryCount = 0;
+        loginFails = 0;
         (new Thread(new AccountAutoManager())).start();
     }
 
@@ -162,34 +170,74 @@ public final class AccountAutoManager implements Runnable {
         postDailyProcessing = false;
 
         System.out.println("AUTO NVHN: đăng nhập tài khoản " + username + " (" + (accountIndex + 1) + "/" + usernames.size() + ")");
+        UplevelStatus.ensureStarted();
         Code.fieldAG();
         Session_ME session = Session_ME.gI();
-        session.gameAC();
-        session.gameAA11(GameMidlet.IP, GameMidlet.PORT);
-        long deadline = System.currentTimeMillis() + 20000L;
-        while ((!session.connected || !session.getKeyComplete) && System.currentTimeMillis() < deadline) {
-            sleep(100L);
-        }
-        if (!session.connected || !session.getKeyComplete) {
+        while (true) {
             session.gameAC();
-            int retryNumber = ++connectRetryCount;
-            if (retryNumber <= MAX_CONNECT_RETRIES) {
-                System.out.println("AUTO NVHN: kết nối thất bại, thử lại tài khoản " + username
-                        + " sau " + (CONNECT_RETRY_DELAY / 1000L) + " giây (lần "
-                        + retryNumber + "/" + MAX_CONNECT_RETRIES + ").");
-                sleep(CONNECT_RETRY_DELAY);
-                loginCurrentAccount();
+            session.gameAA11(GameMidlet.IP, GameMidlet.PORT);
+            long deadline = System.currentTimeMillis() + 20000L;
+            while ((!session.connected || !session.getKeyComplete) && System.currentTimeMillis() < deadline) {
+                sleep(100L);
+            }
+            if (session.connected && session.getKeyComplete) {
+                break;
+            }
+            session.gameAC();
+            long delay = loginFailed("không kết nối được server");
+            System.out.println("AUTO NVHN: kết nối thất bại, thử lại tài khoản " + username
+                    + " sau " + (delay / 1000L) + " giây (lần " + loginFails + ").");
+            sleep(delay);
+            if (!enabled) {
                 return;
             }
-            System.out.println("AUTO NVHN: kết nối tài khoản " + username + " vẫn thất bại sau "
-                    + MAX_CONNECT_RETRIES + " lần thử lại, chuyển tài khoản tiếp theo.");
-            connectRetryCount = 0;
-            nextAccount();
-            return;
         }
-        connectRetryCount = 0;
-        waitingForCharacters = true;
+        final int generation;
+        synchronized (AccountAutoManager.class) {
+            generation = ++loginGeneration;
+            waitingForCharacters = true;
+        }
         Service.gI().login(username, password, "2.1.7");
+        (new Thread(new Runnable() {
+            public void run() {
+                sleep(LOGIN_TIMEOUT);
+                synchronized (AccountAutoManager.class) {
+                    if (enabled && generation == loginGeneration && (waitingForCharacters || waitingForGame)) {
+                        retryLogin("quá " + (LOGIN_TIMEOUT / 1000L) + " giây chưa vào game");
+                    }
+                }
+            }
+        })).start();
+    }
+
+    private static long loginFailed(String reason) {
+        loginFails++;
+        loginError = reason;
+        return Math.min(MAX_LOGIN_RETRY_DELAY, CONNECT_RETRY_DELAY * loginFails);
+    }
+
+    /** Đăng nhập bị từ chối hoặc quá hạn: thử lại CHÍNH tài khoản/nhân vật này, không bỏ qua. */
+    private static void retryLogin(String reason) {
+        final long delay = loginFailed(reason);
+        final int generation = ++loginGeneration;
+        waitingForCharacters = false;
+        waitingForGame = false;
+        // Chặn onDisconnected khi server đóng socket ngay sau khi từ chối (tránh 2 lần đăng nhập song song).
+        reconnecting = true;
+        System.out.println("AUTO LOGIN: " + reason + ", thử lại tài khoản " + getCurrentUsername()
+                + " sau " + (delay / 1000L) + " giây (lần " + loginFails + ")");
+        (new Thread(new Runnable() {
+            public void run() {
+                sleep(delay);
+                synchronized (AccountAutoManager.class) {
+                    if (!enabled || generation != loginGeneration) {
+                        return;
+                    }
+                    reconnecting = false;
+                }
+                loginCurrentAccount();
+            }
+        })).start();
     }
 
     public static synchronized boolean isRunning() {
@@ -252,16 +300,11 @@ public final class AccountAutoManager implements Runnable {
     }
 
     public static synchronized void onServerMessage(String message) {
-        if (!enabled || !switching) {
+        // waitingForCharacters: đăng nhập lại sau mất kết nối (switching=false) cũng phải bắt lời từ chối.
+        if (!enabled || !(switching || waitingForCharacters)) {
             return;
         }
-        System.out.println("AUTO NVHN: đăng nhập không thành công, chuyển tài khoản. " + message);
-        (new Thread(new Runnable() {
-            public void run() {
-                sleep(1000L);
-                nextAccount();
-            }
-        })).start();
+        retryLogin("đăng nhập không thành công: " + logSafe(message));
     }
 
     public static synchronized void onGameReady() {
@@ -278,6 +321,8 @@ public final class AccountAutoManager implements Runnable {
         }
         reconnecting = false;
         disconnectRetryCount = 0;
+        loginFails = 0;
+        loginError = "";
         waitingForGame = false;
         playedInThisProcess = true;
         BotMetrics.event("game_ready", me.nClass == null ? "" : String.valueOf(me.nClass.classId), me.clevel);
@@ -926,7 +971,8 @@ public final class AccountAutoManager implements Runnable {
         accountIndex++;
         characterIndex = 0;
         characterNames = null;
-        connectRetryCount = 0;
+        loginFails = 0;
+        loginError = "";
         switching = true;
         if (handoffToNextProcess()) {
             return;

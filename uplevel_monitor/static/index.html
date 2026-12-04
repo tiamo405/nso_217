@@ -291,7 +291,9 @@ function render() {
     const bag = w.bag_total > 0
       ? `<span class="${w.bag_free <= 2 ? "bad" : w.bag_free <= 5 ? "warn" : ""}">${w.bag_free}</span><span class="sub">/${w.bag_total}</span>` : "—";
     const acc = esc(w.account) + (w.account_total ? `<div class="sub">${w.account_index ?? "?"}/${w.account_total}</div>` : "");
-    const phase = live && w.phase === "login" ? `<div class="sub">đang đăng nhập</div>` : "";
+    const loginErr = w.login_fails > 0
+      ? ` · <span class="bad" title="${esc(w.login_error)}">lỗi ${w.login_fails} lần</span>` : "";
+    const phase = live && w.phase === "login" ? `<div class="sub">đang đăng nhập${loginErr}</div>` : "";
     const src = w.source === "log" ? `<div class="sub warn" title="Build cũ chưa có status.properties; đọc dòng STATE trong log">từ log</div>` : "";
     return `<tr data-key="${esc(key)}" class="${selected === key ? "selected" : ""}">
       <td>${esc(w.worker)}<div class="rt">${esc(w.runtime)}</div></td>

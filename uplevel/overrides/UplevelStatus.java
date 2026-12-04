@@ -32,6 +32,11 @@ public final class UplevelStatus {
     private UplevelStatus() {
     }
 
+    /** Chạy heartbeat từ lúc đăng nhập (trước onGameReady) để monitor thấy số lần đăng nhập lỗi. */
+    public static synchronized void ensureStarted() {
+        start(prefix, runtime);
+    }
+
     /** Gọi nhiều lần cũng chỉ chạy một thread. */
     public static synchronized void start(String logPrefix, String runtimeName) {
         prefix = logPrefix;
@@ -108,6 +113,8 @@ public final class UplevelStatus {
         prop(p, "updatedAt", String.valueOf(now));
         prop(p, "progressAt", String.valueOf(progressAt));
         prop(p, "phase", inGame ? "ingame" : "login");
+        prop(p, "loginFails", String.valueOf(AccountAutoManager.loginFails));
+        prop(p, "loginError", AccountAutoManager.loginError);
         prop(p, "account", account);
         prop(p, "name", name);
         prop(p, "level", String.valueOf(level));
