@@ -15,6 +15,8 @@ Mỗi bước tìm đúng 1 needle; không khớp -> thoát lỗi (src/, uplevel
 - As35: findTask tra thêm nhiệm vụ 24..32; báo Uplevel35to49 khi tạo; UplevelStatus runtime.
 - Uplevel35.hasTaskWork: còn nhiệm vụ trong 18..32 thì chạy tiếp dù đủ level 35.
 - AutoNvhn / TaThu: hook đầu fieldAA() để trả quyền về As35 khi server xác nhận xong bước.
+- M35HpPotions: map mua bình đổi được (shopMap) để Uplevel49Task chỉ mua ở trường lúc hồi sinh, không bỏ
+  map đang đánh đi Làng chài (nhiệm vụ 23 của uplevel35 vẫn mua ở Làng chài như cũ).
 """
 from __future__ import annotations
 
@@ -187,6 +189,23 @@ def patch_ta_thu(path: pathlib.Path) -> None:
     path.write_text(src, encoding="utf-8")
 
 
+def patch_potions(path: pathlib.Path) -> None:
+    src = path.read_text(encoding="utf-8")
+    src = replace_once(path, src, "    static final int SHOP_MAP = 32;\n",
+                       "    static final int SHOP_MAP = 32;\n"
+                       "    /** Map mua bình (Uplevel49Task: trường lúc hồi sinh); -1 = SHOP_MAP. */\n"
+                       "    static int shopMap = -1;\n", "M35HpPotions.SHOP_MAP")
+    src = replace_once(path, src,
+                       '                + " -> mua bù ở map " + SHOP_MAP + " npc " + SHOP_NPC);\n'
+                       "        if (TileMap.mapID != SHOP_MAP) {\n"
+                       "            bot.goMap(SHOP_MAP);\n",
+                       '                + " -> mua bù ở map " + (shopMap >= 0 ? shopMap : SHOP_MAP) + " npc " + SHOP_NPC);\n'
+                       "        if (TileMap.mapID != (shopMap >= 0 ? shopMap : SHOP_MAP)) {\n"
+                       "            bot.goMap(shopMap >= 0 ? shopMap : SHOP_MAP);\n",
+                       "M35HpPotions.ensureStock đi map shop")
+    path.write_text(src, encoding="utf-8")
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print(__doc__, file=sys.stderr)
@@ -198,7 +217,8 @@ def main(argv: list[str]) -> int:
     patch_uplevel35(work / "Uplevel35.java")
     patch_auto_nvhn(work / "AutoNvhn.java")
     patch_ta_thu(work / "TaThu.java")
-    print("uplevel35to49 transforms: AccountAutoManager, Controller, As35, Uplevel35, AutoNvhn, TaThu")
+    patch_potions(work / "M35HpPotions.java")
+    print("uplevel35to49 transforms: AccountAutoManager, Controller, As35, Uplevel35, AutoNvhn, TaThu, M35HpPotions")
     return 0
 
 

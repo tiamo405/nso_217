@@ -1,4 +1,4 @@
-"""Web monitor (chỉ đọc) cho worker uplevel/, uplevel35/, uplevel1to35/ và uplevel35to49/.
+"""Web monitor (chỉ đọc) cho worker uplevel/, uplevel35/, uplevel1to35/, uplevel35to49/ và uplevel49to6x/.
 
 Không điều khiển worker. Mỗi request đọc:
   - <runtime>/workers/worker-XX/home/status.properties  (UplevelStatus.java ghi mỗi 5 giây)
@@ -34,6 +34,7 @@ RUNTIMES: dict[str, Path] = {
     "uplevel35": Path(os.environ.get("UPLEVEL35_WORKERS_DIR", REPO_DIR / "uplevel35" / "workers")),
     "uplevel1to35": Path(os.environ.get("UPLEVEL1TO35_WORKERS_DIR", REPO_DIR / "uplevel1to35" / "workers")),
     "uplevel35to49": Path(os.environ.get("UPLEVEL35TO49_WORKERS_DIR", REPO_DIR / "uplevel35to49" / "workers")),
+    "uplevel49to6x": Path(os.environ.get("UPLEVEL49TO6X_WORKERS_DIR", REPO_DIR / "uplevel49to6x" / "workers")),
 }
 # Tiền tố dòng STATE dùng khi worker chạy bản build cũ chưa ghi status.properties.
 # uplevel1to35: As20 in "UPLEVEL STATE", As35 in "UPLEVEL35 STATE" -> lấy dòng nào mới hơn.
@@ -42,6 +43,7 @@ STATE_PREFIX: dict[str, tuple[str, ...]] = {
     "uplevel35": ("UPLEVEL35 STATE ",),
     "uplevel1to35": ("UPLEVEL STATE ", "UPLEVEL35 STATE "),
     "uplevel35to49": ("UPLEVEL35 STATE ",),
+    "uplevel49to6x": ("UPLEVEL35 STATE ",),
 }
 
 _cpu_lock = threading.Lock()
@@ -229,10 +231,10 @@ def worker_snapshot(runtime: str, worker_dir: Path) -> dict[str, object]:
         "rss_mb": round(rss, 1) if rss is not None else None,
         "source": source,
         "phase": "login" if stale_pid else status.get("phase", "-"),
-        "account": account,
-        "account_index": acc_index + 1 if acc_index is not None else None,
         "login_fails": None if stale_pid else _to_int(status.get("loginFails")),
         "login_error": "" if stale_pid else status.get("loginError", ""),
+        "account": account,
+        "account_index": acc_index + 1 if acc_index is not None else None,
         "account_total": len(accounts) if accounts is not None else None,
         "name": status.get("name", "-"),
         "level": _to_int(status.get("level")),

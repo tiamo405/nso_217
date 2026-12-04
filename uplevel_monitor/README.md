@@ -1,6 +1,6 @@
 # Uplevel Monitor
 
-Web chỉ xem (không điều khiển) cho worker `uplevel/workers/`, `uplevel35/workers/`, `uplevel1to35/workers/` và `uplevel35to49/workers/`. Chỉ dùng Python stdlib.
+Web chỉ xem (không điều khiển) cho worker `uplevel/workers/`, `uplevel35/workers/`, `uplevel1to35/workers/`, `uplevel35to49/workers/` và `uplevel49to6x/workers/`. Chỉ dùng Python stdlib.
 
 ```bash
 ./uplevel_monitor/run.sh                 # http://0.0.0.0:8190

@@ -1,6 +1,6 @@
-"""Bản Windows của uplevel/, uplevel35/, uplevel1to35/ và uplevel35to49/ scripts/*.sh (chỉ dùng Python stdlib, psutil tùy chọn).
+"""Bản Windows của uplevel/, uplevel35/, uplevel1to35/, uplevel35to49/ và uplevel49to6x/ scripts/*.sh (chỉ dùng Python stdlib, psutil tùy chọn).
 
-    python windows/nso_win.py <uplevel|uplevel35|uplevel1to35|uplevel35to49> <lệnh> [tham số...]
+    python windows/nso_win.py <uplevel|uplevel35|uplevel1to35|uplevel35to49|uplevel49to6x> <lệnh> [tham số...]
 
 Lệnh: build, build-workers [N], start [...], stop [số...], status [số...], logs [...], check-patches.
 Giữ nguyên tham số, biến môi trường, file pid/log/home như bản .sh để uplevel_monitor đọc được.
@@ -82,6 +82,13 @@ class Runtime:
             # As35 chạy nhiệm vụ 18..32 (trọng tâm 24..32, lv 35 -> 49), in "UPLEVEL35 STATE".
             p = "UPLEVEL35TO49_"
             self.csv = Path(env("UPLEVEL35TO49_ACCOUNT_CSV", str(REPO_DIR / "account-35to49.csv")))
+            self.default_workers = 1
+            self.state_prefixes = ("UPLEVEL35 STATE ",)
+            self.tail_lines = 200
+        elif name == "uplevel49to6x":
+            # uplevel35to49 + giai đoạn farm map 62 sau nhiệm vụ 32 (lv49 -> 6x), cùng As35 "UPLEVEL35 STATE".
+            p = "UPLEVEL49TO6X_"
+            self.csv = Path(env("UPLEVEL49TO6X_ACCOUNT_CSV", str(REPO_DIR / "account-49to6x.csv")))
             self.default_workers = 1
             self.state_prefixes = ("UPLEVEL35 STATE ",)
             self.tail_lines = 200
@@ -261,17 +268,20 @@ def java_command(rt: Runtime, worker_dir: Path, opts: dict[str, str]) -> list[st
             ("nso.uplevel35.debug", opts["debug"]),
             ("nso.process.per.character", env("UPLEVEL1TO35_PROCESS_PER_CHARACTER", "true")),
         ]
-    elif rt.name == "uplevel35to49":
+    elif rt.name in ("uplevel35to49", "uplevel49to6x"):
         props = [
-            ("nso.runtime", "uplevel35to49"),
-            ("nso.server", env("UPLEVEL35TO49_SERVER", DEFAULT_SERVER)),
+            ("nso.runtime", rt.name),
+            ("nso.server", env(rt.prefix + "SERVER", DEFAULT_SERVER)),
             ("nso.as20.mode", "1"),
             ("nso.worker.name", name),
             ("nso.nvhn.error.dir", str(rt.dir / "run" / "errors")),
             ("nso.uplevel35.target", "35"),
             ("nso.uplevel35.debug", opts["debug"]),
-            ("nso.process.per.character", env("UPLEVEL35TO49_PROCESS_PER_CHARACTER", "true")),
+            ("nso.process.per.character", env(rt.prefix + "PROCESS_PER_CHARACTER", "true")),
         ]
+        if rt.name == "uplevel49to6x":
+            # Yên giữ cho thức ăn: bình HP/MP lv30 chỉ mua bằng phần yên vượt mức này.
+            props.append(("nso.uplevel35.m35.reserveYen", env("UPLEVEL49TO6X_RESERVE_YEN", "300000")))
     else:
         props = [
             ("nso.runtime", "uplevel35"),
@@ -292,7 +302,7 @@ def java_command(rt: Runtime, worker_dir: Path, opts: dict[str, str]) -> list[st
 
 def parse_start_args(rt: Runtime, args: list[str]) -> tuple[dict[str, str], int, list[str]]:
     has_mode = rt.name in ("uplevel", "uplevel1to35")
-    has_debug = rt.name in ("uplevel35", "uplevel1to35", "uplevel35to49")
+    has_debug = rt.name in ("uplevel35", "uplevel1to35", "uplevel35to49", "uplevel49to6x")
     usage = ("Usage: start" + (" [--mode 1..6]" if has_mode else "") + " [--delay giây]"
              + (" [--debug]" if has_debug else "") + " [--no-proxy] [số_worker...]")
     mode = env(rt.prefix + "MODE", "0")
@@ -544,7 +554,7 @@ def cmd_logs(rt: Runtime, args: list[str]) -> int:
             pattern = re.compile(r"==>|UPLEVEL35|AUTO NVHN|AUTO LOGIN|Exception")
         elif a == "--grep" and rt.name == "uplevel1to35":
             pattern = re.compile(r"==>|=====|UPLEVEL|AUTO NVHN|AUTO LOGIN|AUTO AS20|Exception")
-        elif a == "--grep" and rt.name == "uplevel35to49":
+        elif a == "--grep" and rt.name in ("uplevel35to49", "uplevel49to6x"):
             pattern = re.compile(r"==>|=====|UPLEVEL|AUTO NVHN|AUTO LOGIN|Exception")
         else:
             rest.append(a)
@@ -619,7 +629,7 @@ COMMANDS = {
 def main(argv: list[str]) -> int:
     if argv[:1] == ["_loop"]:
         return cmd_loop(argv[1:])
-    if len(argv) < 2 or argv[0] not in ("uplevel", "uplevel35", "uplevel1to35", "uplevel35to49") or argv[1] not in COMMANDS:
+    if len(argv) < 2 or argv[0] not in ("uplevel", "uplevel35", "uplevel1to35", "uplevel35to49", "uplevel49to6x") or argv[1] not in COMMANDS:
         print(__doc__)
         return 2
     return COMMANDS[argv[1]](Runtime(argv[0]), argv[2:]) or 0

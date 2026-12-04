@@ -113,6 +113,7 @@ client (`Auto.java`, `Mob.java`, `TileMap.java`); và log chạy thật.
 | Nhiệm vụ 26, 27 | ✅ live: hoàn thành, trả Kirin (Kirin thu 100 viên 236, rồi 100 viên 239) |
 | Nhiệm vụ 28 tên bước | ✅ live: "NV kiên trì diệt ác" — "Tiêu diệt Ốc ma(500)", "Tiêu diệt **Chuột hoang**(500)" (server gọi Chuột hoang, dữ liệu quái client gọi mob 43 là "Chuột chũi"; bot nhận diện theo mob ID 43) |
 | Bình HP | ✅ live: As35 không mua bình ngoài nhiệm vụ 23; nhân vật hết bình sau nhiệm vụ 25, chết ~1 lần/phút ở map 14 → `Uplevel49Task` dùng `M35HpPotions.ensureStock` mua bù ở Làng chài; tốc độ nhiệm vụ 27 tăng ~2 lần |
+| Bình HP/MP: chỉ mua ở trường | ✅ 2026-12-04: bản cũ kiểm tra mọi tick, dưới 50 HP / 25 MP là bỏ map đi Làng chài (worker-01 lv48: 204 chuyến / 13 giờ, 198 chuyến từ map 41, 180 chuyến vì MP 24 -> 50). Giờ `Uplevel49Task.restockAtSchool` chỉ mua khi đang ở trường (vừa hồi sinh / ghé mua thức ăn), tại Kiriko npc 3 của trường (transform `M35HpPotions.shopMap`); live ở Trường Hirosaki map 1 qua uplevel49to6x. Kiriko ở trường Haruna 27 / Ookaza 72 chưa kiểm |
 | Địa đồ **234** → map 66 (899,360) | ✅ live 2026-11-25: dùng 1 lần, server chuyển bước ngay |
 | Địa đồ 233 → map 52 (1767,432), 235 → map 34 (253,288) | ⚠️ theo bảng tham chiếu, chưa gặp trong game |
 | Tinh thể băng 236 (nhiệm vụ 26) | ✅ live: NẰM SẴN trên đất map 64, mỗi khu 3 viên tại (420,648) (60,336) (490,216); có viên không đứng tới được → bỏ, đổi khu. 100 viên / 16 phút / 16 lần đổi khu. Trả nhiệm vụ: Kirin thu cả 100 viên 236 |
