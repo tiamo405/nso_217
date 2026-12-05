@@ -54,6 +54,11 @@ Windows: cùng tên file `.cmd`, cùng tham số (vd. `uplevel1to35\scripts\buil
 | `18..23` | `< 35`, hoặc đang NV23 | **as35**: `As35` như `uplevel35/` |
 | còn lại | | **done**: bỏ qua nhân vật, log `UPLEVEL1TO35 GAME READY ... phase=done` |
 
+Giftcode (khác `uplevel/` gốc): As20 nhập `tanthu` từ nhiệm vụ 0 (gốc chờ `ctaskId >= 6`;
+`-Dnso.uplevel1to35.gift.minTask=6` để quay lại). Nhận thư xong thì `Uplevel1to35GiftSell` bán ngay đồ có
+id trong `delllllllllll.txt` (trừ 215/229/829/383/242/523 mà luồng gift cần), rồi cất 383/242/523 vào rương
+luôn ở NPC 5 tại map đang đứng (Làng Tone có sẵn, không có mới về trường); mua/dùng túi vải + pet vẫn chờ NV9. Log: `UPLEVEL1TO35 GIFT SELL ...`, `UPLEVEL GIFT BOX ...`.
+
 Chuyển giai đoạn: As20 trả xong NV17 (server chuyển `ctaskId` 18) → `onAs20Finished` ghi
 `home/uplevel-progress.properties` với **đúng nhân vật hiện tại** rồi thoát mã 3 → `worker-loop.sh` chạy
 JVM mới → đăng nhập lại chính nhân vật đó → `phase=as35` → As35. Đổi JVM để static của As20

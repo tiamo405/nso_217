@@ -12,6 +12,9 @@ Mỗi bước tìm đúng 1 needle; không khớp -> thoát lỗi (src/ hoặc u
 - Controller: log/chuyển lời NPC cho As35 (thay patch 002 của uplevel35) và chống NPE khi thiếu RMS
   skill (nửa sau patch 003; nửa đầu "lưu cả hai khóa" uplevel đã làm).
 - As35 / AccountAutoManager: UplevelStatus ghi runtime=uplevel1to35 cho web monitor.
+- As20: nhập giftcode từ nhiệm vụ 0 (uplevel gốc chờ ctaskId >= 6; -Dnso.uplevel1to35.gift.minTask=6
+  để quay lại); nhận quà xong thì Uplevel1to35GiftSell bán ngay đồ có id trong delllllllllll.txt (mọi
+  ctaskId, không chờ NV9), rồi cất 383/242/523 vào rương luôn tại map có NPC 5 (Làng Tone; không có mới về trường; túi vải/pet vẫn chờ NV9); AccountAutoManager reset state đó cùng As20.uplevelResetAccountState().
 """
 from __future__ import annotations
 
@@ -122,6 +125,9 @@ def patch_account_manager(path: pathlib.Path) -> None:
 
     src = replace_once(path, src, 'UplevelStatus.start("UPLEVEL", "uplevel");',
                        'UplevelStatus.start("UPLEVEL", "uplevel1to35");', "UplevelStatus uplevel")
+    src = replace_once(path, src, "            As20.uplevelResetAccountState();\n",
+                       "            As20.uplevelResetAccountState();\n"
+                       "            Uplevel1to35GiftSell.reset();\n", "As20 reset state")
     path.write_text(src, encoding="utf-8")
 
 
@@ -159,6 +165,33 @@ def patch_as35(path: pathlib.Path) -> None:
     path.write_text(src, encoding="utf-8")
 
 
+def patch_as20(path: pathlib.Path) -> None:
+    src = path.read_text(encoding="utf-8")
+    needle = ("      if (var1.cHP > 0 && (!uplevelGiftDone || (var1.ctaskId >= 9\n"
+              "            && (!uplevelGiftBoxReady || uplevelGiftItemsPending())))) {\n"
+              "         if (var1.ctaskId >= 6) {\n")
+    src = replace_once(path, src, needle,
+                       "      if (var1.cHP > 0 && uplevelGiftDone && Uplevel1to35GiftSell.tick(var1)) {\n"
+                       "         return;\n"
+                       "      }\n"
+                       "      if (var1.cHP > 0 && uplevelGiftDone && !uplevelGiftBoxReady\n"
+                       "            && this.uplevelPrepareGiftBox(var1)) {\n"
+                       "         return;\n"
+                       "      }\n"
+                       "      if (var1.cHP > 0 && (!uplevelGiftDone || (var1.ctaskId >= 9\n"
+                       "            && (!uplevelGiftBoxReady || uplevelGiftItemsPending())))) {\n"
+                       "         if (var1.ctaskId >= Uplevel1to35GiftSell.GIFT_MIN_TASK) {\n",
+                       "As20 gift gate ctaskId >= 6")
+    # Làng Tone (map 22, nơi nhập giftcode) cũng có NPC 5 giữ rương: có NPC ở map hiện tại thì cất luôn.
+    src = replace_once(path, src,
+                       "      if (TileMap.mapID != schoolMap) {\n"
+                       "         System.out.println(\"UPLEVEL GIFT BOX route map=\"",
+                       "      if (TileMap.mapID != schoolMap && GameScr.fieldAI(5) == null) {\n"
+                       "         System.out.println(\"UPLEVEL GIFT BOX route map=\"",
+                       "gift box route school map")
+    path.write_text(src, encoding="utf-8")
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print(__doc__, file=sys.stderr)
@@ -167,7 +200,8 @@ def main(argv: list[str]) -> int:
     patch_account_manager(work / "AccountAutoManager.java")
     patch_controller(work / "Controller.java")
     patch_as35(work / "As35.java")
-    print("uplevel1to35 transforms: AccountAutoManager, Controller, As35")
+    patch_as20(work / "As20.java")
+    print("uplevel1to35 transforms: AccountAutoManager, Controller, As35, As20")
     return 0
 
 

@@ -64,7 +64,7 @@ HAIR_IDS = {0: (11, 26, 27, 28), 1: (2, 23, 24, 25)}
 SUB_CREATE_CHAR = -125
 MIN_NAME_LENGTH = 5
 MAX_NAME_LENGTH = 15
-MAX_CHARS = 3
+MAX_CHARS = 1
 # Đuôi tên theo slot: nv1 giữ nguyên, nv2 thêm "h", nv3 thêm "b".
 SLOT_SUFFIXES = ("", "h", "b")
 INGAME_COLUMNS = ("ingame", "ingame2", "ingame3")
