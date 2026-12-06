@@ -518,7 +518,7 @@ class NSOClient:
             for _ in range(skill_count):
                 r.read_short()
 
-            r.read_int()       # xu
+            self.xu = r.read_int()  # xu (giaodich_gui.py cần)
             r.read_int()       # yen
             r.read_int()       # luong
 
