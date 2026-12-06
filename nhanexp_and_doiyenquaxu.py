@@ -56,7 +56,7 @@ from map_graph import MAP_GRAPH, find_map_path
 
 
 ROOT_DIR = Path(__file__).resolve().parent
-DEFAULT_CSV = ROOT_DIR / "account-nhanexp.csv"
+DEFAULT_CSV = ROOT_DIR / "account-nhanexp_and_doiyenquaxu.csv"
 from server_config import GAME_HOST as DEFAULT_HOST, GAME_PORT as DEFAULT_PORT
 # server TK
 DEFAULT_DELAY = 3.0
@@ -719,7 +719,7 @@ def build_parser():
     parser.add_argument("--character-name",
                         help="Chỉ xử lý đúng tên nhân vật này (ổn định hơn index)")
     parser.add_argument(
-        "--max-characters", type=int, default=1,
+        "--max-characters", type=int, default=0,
         help="Số nhân vật xử lý theo lv giảm dần (mặc định 1; 0 = tất cả)",
     )
     parser.add_argument("--max-accounts", type=int, default=0)
