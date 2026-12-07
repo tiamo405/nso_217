@@ -44,6 +44,9 @@ tbody tr.selected { background: #1a2b40; }
 .bar { width: 110px; height: 6px; background: #0b111b; border-radius: 4px; overflow: hidden; margin-top: 3px; }
 .bar > i { display: block; height: 100%; background: var(--accent); }
 .sub { color: var(--muted); font-size: .74rem; }
+.vdmq { display: grid; grid-template-columns: auto auto auto; gap: 0 6px; line-height: 1.25; white-space: nowrap; font-size: .74rem; align-items: baseline; }
+.vdmq span { color: var(--muted); } .vdmq b { text-align: right; } .vdmq i { font-style: normal; color: var(--muted); }
+.vdmq i.up { color: var(--accent); font-weight: 700; }
 .empty { padding: 30px; text-align: center; color: var(--muted); }
 .legend { margin-top: 8px; font-size: .78rem; }
 td.act { padding: 4px 8px; }
@@ -119,6 +122,7 @@ kbd { font: inherit; font-size: .72rem; padding: 0 5px; border: 1px solid var(--
       <button data-rt="uplevel1to35">uplevel1to35</button>
       <button data-rt="uplevel35to49">uplevel35to49</button>
       <button data-rt="uplevel49to6x">uplevel49to6x</button>
+      <button data-rt="uplevelvdmq">uplevelvdmq</button>
       <label class="muted">Cảnh báo sau
         <select id="stale-sec">
           <option value="60">1 phút</option>
@@ -148,6 +152,7 @@ kbd { font: inherit; font-size: .72rem; padding: 0 5px; border: 1px solid var(--
           <th data-sort="xu" class="num">Xu</th>
           <th data-sort="yen" class="num">Yên</th>
           <th data-sort="map">Map · Task</th>
+          <th data-sort="vdmq_gain" title="Số lượng trong túi · (+ tăng so với lúc start-workers)">Vật phẩm VDMQ</th>
           <th data-sort="cpu" class="num">CPU</th>
           <th data-sort="rss_mb" class="num">RAM</th>
           <th data-sort="log_mtime">Log cuối</th>
@@ -156,7 +161,7 @@ kbd { font: inherit; font-size: .72rem; padding: 0 5px; border: 1px solid var(--
           <th>Xem</th>
         </tr>
       </thead>
-      <tbody id="rows"><tr><td colspan="17" class="empty">Đang tải…</td></tr></tbody>
+      <tbody id="rows"><tr><td colspan="18" class="empty">Đang tải…</td></tr></tbody>
     </table>
   </div>
   <p class="legend muted">
@@ -250,6 +255,7 @@ function render() {
     w.hb_bad = live && (!w.updated_at || now - w.updated_at > staleSec);
     w.progress_bad = live && w.progress_at && now - w.progress_at > staleSec;
     w.log_bad = live && (!w.log_mtime || now - w.log_mtime > staleSec);
+    w.vdmq_gain = (w.vdmq_items || []).length ? w.vdmq_items.reduce((t, i) => t + (i.gain || 0), 0) : null;
   });
   rows.sort((a, b) => {
     // Cột worker: so sánh số (worker-2 < worker-10 < worker-100), không theo chuỗi.
@@ -274,11 +280,12 @@ function render() {
     ["Nghi bị ngắt / đứng", stalled],
     ["Tổng CPU", cpuSum.toFixed(0) + "%"],
     ["Tổng RAM", fmt.format(Math.round(ramSum)) + " MB"],
+    ...vdmqSummary(all),
   ].map(([k, v]) => `<div class="card"><span>${k}</span><strong class="${k.startsWith("Nghi") && v > 0 ? "bad" : ""}">${v}</strong></div>`).join("");
 
   if (!rows.length) {
     lastRows = [];
-    $("rows").innerHTML = `<tr><td colspan="17" class="empty">Chưa có worker nào trong uplevel/workers hoặc uplevel35/workers.</td></tr>`;
+    $("rows").innerHTML = `<tr><td colspan="18" class="empty">Chưa có worker nào trong uplevel/workers hoặc uplevel35/workers.</td></tr>`;
     return;
   }
   lastRows = rows.map((w) => w.runtime + "/" + w.worker);
@@ -308,6 +315,7 @@ function render() {
       <td class="num">${num(w.xu)}</td>
       <td class="num">${num(w.yen)}</td>
       <td>${esc(w.map)}${w.map_name && w.map_name !== "-" ? ` <span class="sub">${esc(w.map_name)}</span>` : ""}<div class="sub">task ${esc(w.task)}</div></td>
+      <td>${vdmqCell(w)}</td>
       <td class="num">${w.cpu === null ? "—" : w.cpu.toFixed(1) + "%"}</td>
       <td class="num">${w.rss_mb === null ? "—" : Math.round(w.rss_mb) + " MB"}</td>
       <td>${ageCell(w.log_mtime, now, live, staleSec)}</td>
@@ -332,7 +340,7 @@ async function refresh() {
 // ---------------------------------------------------------------- ngăn chi tiết worker
 
 const ACC_LABEL = {done: "Xong", current: "Đang chạy", paused: "Dừng giữa chừng", pending: "Chờ", removed: "Không còn trong account.csv"};
-const MAX_LV = {uplevel35: 35, uplevel1to35: 35, uplevel35to49: 49, uplevel49to6x: 69};
+const MAX_LV = {uplevel35: 35, uplevel1to35: 35, uplevel35to49: 49, uplevel49to6x: 69, uplevelvdmq: 0};
 
 function openWorker(key, which) {
   if (which) { tab = which; localSet("tab", tab); }
@@ -376,6 +384,30 @@ function renderHead() {
     + (w && w.account_total ? ` · ${w.account_total} tài khoản` : "");
 }
 
+// uplevelvdmq: số lượng vật phẩm trong túi + phần tăng so với lúc khởi chạy (home/vdmq-start.properties).
+const VDMQ_SHORT = {455: "TTT sơ", 456: "TTT trung", 454: "Chuyển TT", 575: "Linh lang", 573: "Lục thanh",
+  577: "IK", 574: "Tử linh", 778: "Thông linh"};
+const gainText = (g) => (g > 0 ? "+" : g < 0 ? "-" : "") + num(Math.abs(g));
+function vdmqCell(w) {
+  const items = w.vdmq_items || [];
+  if (!items.length) return `<span class="sub">—</span>`;
+  const since = w.vdmq_start_at ? `từ ${clock(w.vdmq_start_at)}` : "chưa có mốc";
+  return `<div class="vdmq" title="Số lượng trong túi (tăng so với lúc khởi chạy, ${since})">` + items.map((i) =>
+    `<span title="${esc(i.name)}">${esc(VDMQ_SHORT[i.id] || i.name)}</span><b>${num(i.qty)}</b>` +
+    `<i class="${i.gain > 0 ? "up" : ""}">${i.gain === undefined ? "" : "(" + gainText(i.gain) + ")"}</i>`).join("") + `</div>`;
+}
+function vdmqSummary(all) {
+  const ws = all.filter((w) => (w.vdmq_items || []).length);
+  if (!ws.length) return [];
+  const gain = ws.reduce((t, w) => t + (w.vdmq_gain || 0), 0);
+  return [["VDMQ nhặt thêm (tổng)", "+" + num(gain)]];
+}
+function vdmqItems(w, all = false) {
+  const items = (w.vdmq_items || []).filter((i) => all || i.qty > 0);
+  if (!items.length) return "";
+  return `<div class="sub">${items.map((i) => `${esc(i.name)} <b>${num(i.qty)}</b>`).join(" · ")}</div>`;
+}
+
 function renderInfo() {
   if (!detail || tab !== "info") return;
   const w = detail.worker, now = detail.now, staleSec = Number($("stale-sec").value);
@@ -393,6 +425,7 @@ function renderInfo() {
     stat("CPU · RAM", (w.cpu === null ? "—" : w.cpu.toFixed(1) + "%") + " · " + (w.rss_mb === null ? "—" : Math.round(w.rss_mb) + " MB")),
     stat("Heartbeat", ageCell(w.updated_at, now, live, staleSec)),
     stat("Tiến triển", ageCell(w.progress_at, now, live, staleSec)),
+    (w.vdmq_items || []).length ? stat("Vật phẩm VDMQ (túi)", "", vdmqItems(w, true)) : "",
   ].join("");
 
   const accs = detail.accounts;

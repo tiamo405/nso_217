@@ -1,4 +1,4 @@
-"""Web monitor (chỉ đọc) cho worker uplevel/, uplevel35/, uplevel1to35/, uplevel35to49/ và uplevel49to6x/.
+"""Web monitor (chỉ đọc) cho worker uplevel/, uplevel35/, uplevel1to35/, uplevel35to49/, uplevel49to6x/ và uplevelvdmq/.
 
 Không điều khiển worker. Mỗi request đọc:
   - <runtime>/workers/worker-XX/home/status.properties  (UplevelStatus.java ghi mỗi 5 giây)
@@ -35,6 +35,7 @@ RUNTIMES: dict[str, Path] = {
     "uplevel1to35": Path(os.environ.get("UPLEVEL1TO35_WORKERS_DIR", REPO_DIR / "uplevel1to35" / "workers")),
     "uplevel35to49": Path(os.environ.get("UPLEVEL35TO49_WORKERS_DIR", REPO_DIR / "uplevel35to49" / "workers")),
     "uplevel49to6x": Path(os.environ.get("UPLEVEL49TO6X_WORKERS_DIR", REPO_DIR / "uplevel49to6x" / "workers")),
+    "uplevelvdmq": Path(os.environ.get("UPLEVELVDMQ_WORKERS_DIR", REPO_DIR / "uplevelvdmq" / "workers")),
 }
 # Tiền tố dòng STATE dùng khi worker chạy bản build cũ chưa ghi status.properties.
 # uplevel1to35: As20 in "UPLEVEL STATE", As35 in "UPLEVEL35 STATE" -> lấy dòng nào mới hơn.
@@ -44,7 +45,27 @@ STATE_PREFIX: dict[str, tuple[str, ...]] = {
     "uplevel1to35": ("UPLEVEL STATE ", "UPLEVEL35 STATE "),
     "uplevel35to49": ("UPLEVEL35 STATE ",),
     "uplevel49to6x": ("UPLEVEL35 STATE ",),
+    "uplevelvdmq": ("UPLEVEL35 STATE ",),
 }
+# Vật phẩm VDMQ (status.properties vdmqItems = "id:số lượng,...").
+VDMQ_ITEMS = {
+    455: "Tử tinh thạch sơ cấp", 456: "Tử tinh thạch trung cấp", 454: "Chuyển tinh thạch",
+    575: "Linh lang hồ điệp", 573: "Lục thanh hoa", 577: "IK", 574: "Tử linh liên hoa", 778: "Thông linh thảo",
+}
+
+
+def parse_vdmq_items(value: str | None, start: str | None = None) -> list[dict[str, object]]:
+    """Số lượng hiện tại + mốc lúc khởi chạy (home/vdmq-start.properties items=...) -> gain."""
+    base = {i["id"]: i["qty"] for i in parse_vdmq_items(start)} if start is not None else {}
+    out = []
+    for part in (value or "").split(","):
+        item_id, _, qty = part.partition(":")
+        if item_id.strip().isdigit() and qty.strip().isdigit():
+            item = {"id": int(item_id), "name": VDMQ_ITEMS.get(int(item_id), item_id), "qty": int(qty)}
+            if start is not None:
+                item["gain"] = int(qty) - base.get(int(item_id), 0)
+            out.append(item)
+    return out
 
 _cpu_lock = threading.Lock()
 _cpu_samples: dict[int, tuple[float, float]] = {}  # pid -> (cpu_seconds, wall_time)
@@ -200,6 +221,7 @@ def worker_snapshot(runtime: str, worker_dir: Path) -> dict[str, object]:
         state = "stopped"
 
     status = parse_properties(_read(home / "status.properties"))
+    vdmq_start = parse_properties(_read(home / "vdmq-start.properties"))
     source = "status" if status else "log"
     if not status:
         status = last_state_line(log, STATE_PREFIX[runtime])
@@ -249,6 +271,8 @@ def worker_snapshot(runtime: str, worker_dir: Path) -> dict[str, object]:
         "map_name": status.get("mapName", ""),
         "task": status.get("task", "-"),
         "hp": status.get("hp", "-"),
+        "vdmq_items": parse_vdmq_items(status.get("vdmqItems"), vdmq_start.get("items") if vdmq_start else None),
+        "vdmq_start_at": _to_int(vdmq_start.get("at")) / 1000 if _to_int(vdmq_start.get("at")) else None,
         "status_ts": status.get("ts"),
         "updated_at": updated_ms / 1000 if updated_ms else None,
         "progress_at": progress_ms / 1000 if progress_ms else None,

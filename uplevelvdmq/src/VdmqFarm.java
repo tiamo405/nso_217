@@ -1,0 +1,408 @@
+/**
+ * Farm Vùng Đất Ma Quỷ (runtime uplevelvdmq): Làng Tone (22) -> Kamakura (npc 5) menu "Vùng Đất Ma Quỷ" -> map
+ * 139 Quỷ Sơn; đánh quái thường lv6x (bỏ tinh anh / thủ lĩnh / quái level khác), nhặt tử tinh thạch, chuyển
+ * tinh thạch, nguyên liệu (ITEMS) + vật phẩm sự kiện + bình HP/MP 5x. Không đổi khu, không có điểm dừng.
+ *
+ * Chạy đầu mỗi tick của As35 (transform), sau hồi sinh: thức ăn lv50 (Uplevel35Support.ensureFood, tự dùng bình
+ * có sẵn trong túi, không mua bình), Mặt nạ Jiraiya/Konan (đeo; hết hạn 3 ngày thì mua lại 45 lượng ở Goosho),
+ * Thiên nhãn phù (5h, 30 lượng ở Goosho). Thiếu lượng thì bỏ qua mua, 10 phút sau xem lại, vẫn đi đánh.
+ * Không dùng Nấm linh chi / Mũ Noel / nhiệm vụ.
+ */
+final class VdmqFarm {
+    static final int MAP = Integer.getInteger("nso.vdmq.map", 139).intValue();
+    static final int TONE_MAP = 22;
+    static final int KAMAKURA_NPC = 5;
+    /** Goosho ở Làng Tone (menu server: Cửa hàng | Quầy sách | Thời trang | Gia tộc). */
+    static final int GOOSHO_NPC = Integer.getInteger("nso.vdmq.gooshoNpc", 26).intValue();
+    static final int MIN_MOB_LEVEL = Integer.getInteger("nso.vdmq.minLevel", 60).intValue();
+    static final int MAX_MOB_LEVEL = Integer.getInteger("nso.vdmq.maxLevel", 69).intValue();
+    static final int MASK_MALE = 613;
+    static final int MASK_FEMALE = 614;
+    static final int PHU_ID = 538;
+    /** Effect của Thiên nhãn phù (id 40 type 25, đo live 2026-12-07: còn ~4,4h, server từ chối dùng thêm). */
+    static final int PHU_EFFECT = Integer.getInteger("nso.vdmq.phuEffect", 40).intValue();
+    /** Vật phẩm cần nhặt (hiện cả số lượng trong túi lên uplevel_monitor). */
+    static final int[] ITEMS = {455, 456, 454, 575, 573, 577, 574, 778};
+    private static final long RETRY_MS = 10L * 60L * 1000L;
+
+    private static final Buy MASK = new Buy("MASK", 32, 45);
+    private static final Buy PHU = new Buy("PHU", 14, 30);
+    private static long skillAt;
+    private static int skillLevel = -1;
+    private static long menuAt;
+    private static volatile String[] menu;
+    static volatile int menuSeq;
+
+    private VdmqFarm() {
+    }
+
+    static void log(String message) {
+        Uplevel35to49.log("VDMQ " + message);
+    }
+
+    static void logEvery(String key, long ms, String message) {
+        Uplevel35to49.logEvery("vdmq-" + key, ms, "VDMQ " + message);
+    }
+
+    /** As35.fieldAA (transform, sau hồi sinh): luôn true = tick này do VDMQ xử lý. */
+    static boolean tick(As35 bot, Uplevel35Support support, Char me) {
+        Char.fieldFC = false; // không săn tinh anh / thủ lĩnh
+        writeStartCounts(me);
+        Code.skillUpTarget = Uplevel6xSkills::upgradeTarget;
+        long now = System.currentTimeMillis();
+        if (me.clevel != skillLevel || now - skillAt > 5000L) {
+            skillLevel = me.clevel;
+            skillAt = now;
+            bot.selectAttackSkill(me);
+        }
+        if (!VdmqClean.tick(me)) {
+            return true;
+        }
+        if (!support.ensureFood(me)) {
+            return true;
+        }
+        if (!MASK.ensure(bot, me, maskId(me), maskActive(me))) {
+            return true;
+        }
+        if (!PHU.ensure(bot, me, PHU_ID, phuActive(me))) {
+            return true;
+        }
+        if (TileMap.mapID != MAP) {
+            enter(bot);
+            return true;
+        }
+        logEvery("diag", 60000L, "level=" + me.clevel + " exp=" + me.gameBE + " khu=" + TileMap.zoneID
+                + " hp=" + me.cHP + "/" + me.cMaxHP + " lượng=" + me.luong + " bagFree=" + Char.fieldBF()
+                + " đồ=" + itemCounts(me) + " mobs=" + Uplevel49Kit.describeMobs());
+        if (Char.fieldBF() <= 2) {
+            logEvery("bagfull", 300000L, "CẢNH BÁO hành trang còn " + Char.fieldBF() + " ô sau khi đã xóa đồ trong"
+                    + " delllllllllll.txt -> chỉ nhặt thêm vào chồng đã có");
+        }
+        bot.fieldAC(-1);
+        bot.fieldAB(-1, As35.MOB_NORMAL);
+        return true;
+    }
+
+    /** Tone -> Kamakura -> chọn mục "Vùng Đất Ma Quỷ" theo chữ menu server (cmd 63), không bấm mù index. */
+    private static void enter(As35 bot) {
+        if (TileMap.mapID != TONE_MAP) {
+            logEvery("route", 10000L, "đi Làng Tone từ map " + TileMap.mapID);
+            bot.goMap(TONE_MAP);
+            return;
+        }
+        if (Uplevel35Support.walkToNpc(KAMAKURA_NPC) == null || System.currentTimeMillis() - menuAt < 5000L) {
+            return;
+        }
+        menuAt = System.currentTimeMillis();
+        if (VdmqClean.boxPending() && openKamakura()) {
+            int box = menuIndex(menu, "mở rương");
+            if (box >= 0) {
+                VdmqClean.cleanBox(Char.getMyChar(), box);
+                return;
+            }
+        }
+        int index = menuIndex(openKamakura() ? menu : null, "ma quỷ");
+        if (index < 0) {
+            log("Kamakura không có mục Vùng Đất Ma Quỷ, menu=" + join(menu) + ", thử lại sau 5s");
+            return;
+        }
+        log("Kamakura chọn " + index + ":" + menu[index]);
+        GameScr.fieldAB(KAMAKURA_NPC, index, 0);
+        long deadline = System.currentTimeMillis() + 6000L;
+        while (TileMap.mapID != MAP && System.currentTimeMillis() < deadline) {
+            Auto.fieldAA(100L);
+        }
+        if (GameCanvas.menu != null) {
+            GameCanvas.menu.showMenu = false;
+        }
+        log(TileMap.mapID == MAP ? "vào map " + MAP + " khu " + TileMap.zoneID : "chưa vào được, map=" + TileMap.mapID);
+    }
+
+    /** Mở menu Kamakura, chờ menu server (cmd 63) tối đa 4s. */
+    private static boolean openKamakura() {
+        int seq = menuSeq;
+        Service.gI().openMenu(KAMAKURA_NPC);
+        long deadline = System.currentTimeMillis() + 4000L;
+        while (menuSeq == seq && System.currentTimeMillis() < deadline) {
+            Auto.fieldAA(100L);
+        }
+        return menuSeq != seq;
+    }
+
+    /** Controller cmd 63 (transform): menu động server vừa gửi (mảng Command). Luồng mạng -> chỉ ghi volatile. */
+    static void onServerMenu(MyVector items) {
+        String[] out = new String[items == null ? 0 : items.size()];
+        for (int i = 0; i < out.length; i++) {
+            Command c = (Command) items.elementAt(i);
+            out[i] = c == null || c.caption == null ? "" : c.caption;
+        }
+        menu = out;
+        menuSeq++;
+    }
+
+    /** Uplevel35to49.onServerText (transform): chữ server (-24 info, -25 alert, -26 dialog, npc) -> log. */
+    static void onServerText(String kind, String text) {
+        logEvery("srv-" + text, 30000L, "SERVER " + kind + ": " + text);
+        if (text.indexOf("hiệu lực nhãn phù") >= 0) {
+            PHU.retryAt = System.currentTimeMillis() + RETRY_MS; // phù cũ còn hạn: khỏi thử dùng thêm
+        }
+    }
+
+    static int menuIndex(String[] entries, String fragment) {
+        for (int i = 0; entries != null && i < entries.length; i++) {
+            if (entries[i] != null && entries[i].toLowerCase().indexOf(fragment) >= 0) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    static String[] menuText0() {
+        return menu;
+    }
+
+    static String menuText() {
+        return join(menu);
+    }
+
+    private static String join(String[] a) {
+        StringBuffer sb = new StringBuffer("[");
+        for (int i = 0; a != null && i < a.length; i++) {
+            sb.append(i).append(':').append(a[i]).append(i + 1 < (a == null ? 0 : a.length) ? " | " : "");
+        }
+        return sb.append(']').toString();
+    }
+
+    // ------------------------------------------------------------ lọc quái / nhặt
+
+    /** Auto.fieldAA(Mob, int) (transform): ở map VDMQ bỏ quái ngoài lv6x (vd. #181 lv85). */
+    static boolean skipMob(Mob mob) {
+        return TileMap.mapID == MAP && Code.fieldAB instanceof As35
+                && (mob.level < MIN_MOB_LEVEL || mob.level > MAX_MOB_LEVEL);
+    }
+
+    /** Code.fieldAA(ItemTemplate) (transform): true = nhặt dù cài đặt nhặt của game tắt. */
+    static boolean wantPick(ItemTemplate t) {
+        if (t == null || TileMap.mapID != MAP || !(Code.fieldAB instanceof As35)) {
+            return false;
+        }
+        for (int i = 0; i < ITEMS.length; i++) {
+            if (t.id == ITEMS[i]) {
+                return true;
+            }
+        }
+        if ((t.type == 16 || t.type == 17) && t.level / 10 == 5) {
+            return true; // bình HP / MP lv50
+        }
+        return t.type == 27 && t.description != null && t.description.toLowerCase().startsWith("vật phẩm sự kiện");
+    }
+
+    /** "455:3,456:0,..." số lượng trong túi, ghi vào status.properties (vdmqItems). */
+    static String itemCounts(Char me) {
+        StringBuffer sb = new StringBuffer();
+        for (int i = 0; i < ITEMS.length; i++) {
+            sb.append(i == 0 ? "" : ",").append(ITEMS[i]).append(':')
+                    .append(Uplevel35Support.countItem(me.arrItemBag, ITEMS[i]));
+        }
+        return sb.toString();
+    }
+
+    private static boolean startWritten;
+
+    /**
+     * Mốc số lượng vật phẩm lúc khởi chạy cho uplevel_monitor (cột "+ từ lúc chạy"): ghi home/vdmq-start.properties
+     * nếu chưa có. start-workers.sh xóa file khi chạy mới; daily-loop / chạy lại JVM giữ nguyên mốc.
+     */
+    private static void writeStartCounts(Char me) {
+        if (startWritten || me.arrItemBag == null) {
+            return;
+        }
+        startWritten = true;
+        java.io.File file = new java.io.File(System.getProperty("user.home"), "vdmq-start.properties");
+        if (file.exists()) {
+            return;
+        }
+        try {
+            java.io.FileOutputStream out = new java.io.FileOutputStream(file);
+            out.write(("name=" + me.cName + "\nat=" + System.currentTimeMillis() + "\nitems=" + itemCounts(me) + "\n")
+                    .getBytes("UTF-8"));
+            out.close();
+            log("mốc vật phẩm lúc khởi chạy: " + itemCounts(me));
+        } catch (Exception e) {
+            log("không ghi được " + file + ": " + e);
+        }
+    }
+
+    // ------------------------------------------------------------ mặt nạ / phù
+
+    static int maskId(Char me) {
+        ItemTemplate male = ItemTemplates.gameAA((short) MASK_MALE);
+        if (male != null) {
+            return male.gender == me.cgender ? MASK_MALE : MASK_FEMALE;
+        }
+        return me.cgender == 1 ? MASK_MALE : MASK_FEMALE;
+    }
+
+    /** Hỏi lại hạn mặt nạ đang đeo mỗi chừng này (server có thể chưa gỡ mặt nạ đã hết hạn khỏi người). */
+    static final long MASK_CHECK_MS = Long.getLong("nso.vdmq.maskCheckMs", 30L * 60L * 1000L).longValue();
+    private static long maskCheckAt;
+    private static long maskLeftMs = -1L;
+    private static Item maskChecked;
+
+    /**
+     * Đang đeo mặt nạ còn hạn. Không đếm 3 ngày trong bot (ngắt/chạy lại không mất gì): đồ trên người do server gửi
+     * lúc vào game, còn hạn thì hỏi server (cmd 42, Item.expires = thời điểm hết hạn, epoch ms) lúc mới thấy và mỗi
+     * MASK_CHECK_MS.
+     */
+    static boolean maskActive(Char me) {
+        Item mask = Uplevel35Support.findItem(me.arrItemBody, maskId(me));
+        if (mask == null) {
+            maskChecked = null;
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        if (mask != maskChecked || now - maskCheckAt > MASK_CHECK_MS) {
+            maskChecked = mask;
+            maskCheckAt = now;
+            mask.expires = Long.MIN_VALUE;
+            Service.gI().requestItemInfo(mask.typeUI, mask.indexUI);
+            long deadline = now + 3000L;
+            while (mask.expires == Long.MIN_VALUE && System.currentTimeMillis() < deadline) {
+                Auto.fieldAA(100L);
+            }
+            // Đo live 2026-12-07: expires = epoch ms lúc hết hạn (mua lúc 11:4x -> 2026-12-10 11:4x); <= 0 = vĩnh viễn.
+            maskLeftMs = mask.expires == Long.MIN_VALUE || mask.expires <= 0L ? -1L : Math.max(0L, mask.expires - now);
+            log("MASK đang đeo id=" + mask.template.id + " ô=" + mask.indexUI + " typeUI=" + mask.typeUI
+                    + " expires=" + mask.expires + (maskLeftMs >= 0 ? " (còn " + maskLeftMs / 3600000L + "h"
+                    + maskLeftMs / 60000L % 60L + "m)" : " (không hỏi được / vĩnh viễn)"));
+        }
+        // expires <= 0 (trừ -1 = không biết/vĩnh viễn) hoặc đã trôi hết thời gian còn lại -> coi như hết hạn, mua mới.
+        if (maskLeftMs == -1L) {
+            return true;
+        }
+        return maskLeftMs - (now - maskCheckAt) > 0L;
+    }
+
+    private static boolean phuActive(Char me) {
+        for (int i = 0; me.vEff != null && i < me.vEff.size(); i++) {
+            Effect e = (Effect) me.vEff.elementAt(i);
+            if (e != null && e.template != null && e.template.id == PHU_EFFECT && Uplevel35Support.active(e)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Một món cần "luôn có" như thức ăn: đang có hiệu lực -> xong; túi có -> dùng; không -> mua ở Goosho. */
+    static final class Buy {
+        final String tag;
+        final int shopType;
+        final int price;
+        long retryAt;
+        private long sentAt;
+        private int qtyBefore;
+        private int attempts;
+
+        Buy(String tag, int shopType, int price) {
+            this.tag = tag;
+            this.shopType = shopType;
+            this.price = price;
+        }
+
+        /** true = sẵn sàng (hoặc tạm bỏ qua), false = đang bận (đi map / chờ server). */
+        boolean ensure(As35 bot, Char me, int itemId, boolean active) {
+            long now = System.currentTimeMillis();
+            if (this.sentAt > 0L) {
+                if (active || Uplevel35Support.countItem(me.arrItemBag, itemId) < this.qtyBefore) {
+                    this.sentAt = 0L;
+                    this.attempts = 0;
+                    log(this.tag + " đã dùng id=" + itemId + " lượng=" + me.luong + " eff="
+                            + Uplevel35Support.effectsLog(me));
+                    return true;
+                }
+                if (now - this.sentAt < 8000L) {
+                    return false;
+                }
+                this.sentAt = 0L;
+                if (++this.attempts >= 3) {
+                    this.attempts = 0;
+                    this.retryAt = now + RETRY_MS;
+                    log(this.tag + " dùng id=" + itemId + " không phản hồi 3 lần, thử lại sau 10 phút");
+                    return true;
+                }
+            }
+            if (active || now < this.retryAt) {
+                return true;
+            }
+            Item item = Uplevel35Support.findItem(me.arrItemBag, itemId);
+            if (item == null) {
+                item = this.buy(bot, me, itemId);
+                if (item == null) {
+                    return this.retryAt > now;
+                }
+            }
+            this.qtyBefore = Uplevel35Support.countItem(me.arrItemBag, itemId);
+            this.sentAt = now;
+            log(this.tag + " dùng id=" + itemId + " bagIndex=" + item.indexUI);
+            Service.gI().useItem(item.indexUI);
+            return false;
+        }
+
+        /** null + retryAt > now = bỏ qua (thiếu lượng / shop không bán); null còn lại = đang đi Goosho. */
+        private Item buy(As35 bot, Char me, int itemId) {
+            long now = System.currentTimeMillis();
+            if (me.luong < this.price) {
+                log(this.tag + " hết lượng (" + me.luong + " < " + this.price + "), bỏ qua mua, 10 phút sau xem lại");
+                this.retryAt = now + RETRY_MS;
+                return null;
+            }
+            if (TileMap.mapID != TONE_MAP) {
+                logEvery("buy-route-" + this.tag, 10000L, this.tag + " đi Làng Tone mua id=" + itemId);
+                bot.goMap(TONE_MAP);
+                return null;
+            }
+            if (Uplevel35Support.walkToNpc(GOOSHO_NPC) == null) {
+                return null;
+            }
+            Item[] shop = this.loadShop();
+            Item offer = Uplevel35Support.findItem(shop, itemId);
+            if (offer == null) {
+                log(this.tag + " shop " + this.shopType + " của npc " + GOOSHO_NPC + " không có id=" + itemId
+                        + " (" + (shop == null ? "không tải được" : shop.length + " món") + "), thử lại sau 10 phút");
+                this.retryAt = now + RETRY_MS;
+                return null;
+            }
+            int cost = offer.buyGold > 0 ? offer.buyGold : this.price;
+            if (me.luong < cost) {
+                log(this.tag + " hết lượng (" + me.luong + " < " + cost + "), bỏ qua mua, 10 phút sau xem lại");
+                this.retryAt = now + RETRY_MS;
+                return null;
+            }
+            log(this.tag + " mua id=" + itemId + " shop=" + this.shopType + " index=" + offer.indexUI + " giá=" + cost
+                    + " lượng=" + me.luong);
+            Service.gI().buyItem(offer.typeUI, offer.indexUI, 1);
+            Item item = Uplevel35Support.waitBagItem(itemId, 5000L);
+            if (item == null) {
+                log(this.tag + " mua xong chưa thấy trong túi id=" + itemId + ", thử lại sau 1 phút");
+                this.retryAt = now + 60000L;
+            }
+            return item;
+        }
+
+        private Item[] loadShop() {
+            if (this.shopType == 32) {
+                GameScr.arrItemFashion = null;
+            } else {
+                GameScr.arrItemStore = null;
+            }
+            GameScr.fieldAB(GOOSHO_NPC, 0, 0);
+            Service.gI().requestItem(this.shopType);
+            long deadline = System.currentTimeMillis() + 5000L;
+            while ((this.shopType == 32 ? GameScr.arrItemFashion : GameScr.arrItemStore) == null
+                    && System.currentTimeMillis() < deadline) {
+                Auto.fieldAA(100L);
+            }
+            return this.shopType == 32 ? GameScr.arrItemFashion : GameScr.arrItemStore;
+        }
+    }
+}

@@ -16,7 +16,7 @@ if nso_use_native "$BUILD_DIR/native/nso-uplevel35to49"; then NSO_NATIVE_ACTIVE=
 JAVA_BIN=${JAVA_BIN:-java}
 JAVA_XMS=${JAVA_XMS:-8m}
 JAVA_XMX=${JAVA_XMX:-36m}
-START_DELAY=${UPLEVEL35TO49_START_DELAY:-3}
+START_DELAY=${UPLEVEL35TO49_START_DELAY:-0}
 NSO_SERVER=${NSO_SERVER:-$(sed -n 's/^NSO_SERVER=//p' "$SCRIPT_DIR/../../server.conf")}
 SERVER_NAME=${UPLEVEL35TO49_SERVER:-$NSO_SERVER}
 DEBUG=${UPLEVEL35TO49_DEBUG:-false}
@@ -78,6 +78,8 @@ for worker_dir in "${WORKER_DIRS[@]}"; do
     fi
     rm -f -- "$worker_dir/bot.pid" "$worker_dir/loop.pid"
     mkdir -p "$worker_dir/home"
+    # Tiến độ chỉ dùng để worker-loop.sh chuyển JVM; start mới mà còn file cũ sẽ bỏ qua acc chưa xong.
+    rm -f -- "$worker_dir/home/uplevel-progress.properties"
     if [[ "${UPLEVEL35TO49_LOG_APPEND:-0}" != 1 ]]; then
         : >"$worker_dir/stdout.log"
         : >"$worker_dir/java-errors.log"
