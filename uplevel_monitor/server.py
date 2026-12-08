@@ -272,6 +272,7 @@ def worker_snapshot(runtime: str, worker_dir: Path) -> dict[str, object]:
         "task": status.get("task", "-"),
         "hp": status.get("hp", "-"),
         "vdmq_items": parse_vdmq_items(status.get("vdmqItems"), vdmq_start.get("items") if vdmq_start else None),
+        "vdmq_no_exp": status.get("vdmqNoExp") or None,  # on / off (Không nhận kinh nghiệm), None = chưa biết
         "vdmq_start_at": _to_int(vdmq_start.get("at")) / 1000 if _to_int(vdmq_start.get("at")) else None,
         "status_ts": status.get("ts"),
         "updated_at": updated_ms / 1000 if updated_ms else None,

@@ -36,6 +36,8 @@ tbody tr:hover { background: var(--panel-2); }
 tbody tr.selected { background: #1a2b40; }
 .pill { display: inline-block; white-space: nowrap; padding: 2px 8px; border-radius: 999px; font-size: .75rem; font-weight: 700; }
 .s-running { background: #133a30; color: var(--accent); }
+.xp { display: inline-block; margin-top: 3px; padding: 1px 7px; border-radius: 999px; font-size: .7rem; font-weight: 700; white-space: nowrap; }
+.xp-on { background: #1a2f4d; color: var(--info); } .xp-off { background: #3d3115; color: var(--warning); }
 .s-switching { background: #1b2d45; color: var(--info); }
 .s-done { background: #2a2540; color: #b9a8ff; }
 .s-stopped { background: #34171d; color: #ffabb2; }
@@ -302,10 +304,12 @@ function render() {
     const loginErr = w.login_fails > 0
       ? ` · <span class="bad" title="${esc(w.login_error)}">lỗi ${w.login_fails} lần</span>` : "";
     const phase = live && w.phase === "login" ? `<div class="sub">đang đăng nhập${loginErr}</div>` : "";
+    const xp = w.vdmq_no_exp === "on" ? `<div><span class="xp xp-on" title="Đang bật Không nhận kinh nghiệm (lv ≥ 71)">Không nhận EXP</span></div>`
+      : w.vdmq_no_exp === "off" ? `<div><span class="xp xp-off" title="Đang tắt Không nhận kinh nghiệm (lv < 71)">Đang nhận EXP</span></div>` : "";
     const src = w.source === "log" ? `<div class="sub warn" title="Build cũ chưa có status.properties; đọc dòng STATE trong log">từ log</div>` : "";
     return `<tr data-key="${esc(key)}" class="${selected === key ? "selected" : ""}">
       <td>${esc(w.worker)}<div class="rt">${esc(w.runtime)}</div></td>
-      <td><span class="pill s-${w.state}">${STATE_LABEL[w.state] || w.state}</span>${phase}${src}</td>
+      <td><span class="pill s-${w.state}">${STATE_LABEL[w.state] || w.state}</span>${xp}${phase}${src}</td>
       <td>${acc}</td>
       <td>${esc(w.name)}<div class="sub">HP ${esc(w.hp)}</div></td>
       <td class="num">${w.level ?? "—"}</td>
@@ -400,7 +404,14 @@ function vdmqSummary(all) {
   const ws = all.filter((w) => (w.vdmq_items || []).length);
   if (!ws.length) return [];
   const gain = ws.reduce((t, w) => t + (w.vdmq_gain || 0), 0);
-  return [["VDMQ nhặt thêm (tổng)", "+" + num(gain)]];
+  const tot = new Map(); // Map giữ thứ tự món như server trả
+  ws.forEach((w) => w.vdmq_items.forEach((i) => {
+    if (!tot.has(i.id)) tot.set(i.id, {id: i.id, name: i.name, qty: 0});
+    const t = tot.get(i.id);
+    t.qty += i.qty;
+    if (i.gain !== undefined) t.gain = (t.gain || 0) + i.gain;
+  }));
+  return [["VDMQ nhặt thêm (tổng)", gainText(gain) + vdmqCell({vdmq_items: [...tot.values()]})]];
 }
 function vdmqItems(w, all = false) {
   const items = (w.vdmq_items || []).filter((i) => all || i.qty > 0);

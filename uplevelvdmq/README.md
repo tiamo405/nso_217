@@ -31,9 +31,17 @@ Không có bản `.cmd` Windows (windows/nso_win.py chưa biết runtime này). 
    có thì dùng, không thì mua ở Goosho shop Cửa hàng (14), 30 lượng.
    Server báo "Vui lòng chờ hết hiệu lực nhãn phù" thì 10 phút sau mới thử lại.
    Thiếu lượng: bỏ qua mua, vẫn đi đánh, 10 phút sau xem lại.
-5. Chưa ở map 139: về Làng Tone (22) -> Kamakura (npc 5) -> mở menu, chọn mục chứa "ma quỷ" theo **chữ menu server**
+5. **Không nhận kinh nghiệm** (quái lv64 chỉ rớt đồ khi chênh ≤ 7 lv): level ≥ **71** thì bật, dưới 71 thì tắt
+   (`-Dnso.vdmq.noExpLevel`). Như `nhanexp_and_doiyenquaxu.py`: Tajima (npc 12, Làng Tone) menu 6 là nút đảo, server
+   chỉ báo trạng thái sau khi bấm (dialog "Đã bật/Đã tắt không nhận kinh nghiệm") -> mỗi tiến trình (start / restart /
+   daily-loop) bấm 1 lần để đọc, chưa khớp thì bấm lần 2. Đã biết trạng thái thì không bấm lại khi về Tone.
+   Đang đánh mà lên lv71: rời map 139 về Tone (139 không có đường đi -> `goMap` lỗi 2 lần rồi đăng nhập lại, về Tone),
+   bật xong vào lại. Server không trả lời: log `NOEXP lỗi`, vẫn đi đánh, 10 phút sau thử lại.
+   Live 2026-12-08 kembo001 lv69: đủ 4 trường hợp tắt/bật × muốn tắt/bật (1 hoặc 2 lần bấm), exp đứng yên khi bật,
+   tăng khi tắt; rời map 139 -> đăng nhập lại -> Tone -> đặt lại đúng.
+6. Chưa ở map 139: về Làng Tone (22) -> Kamakura (npc 5) -> mở menu, chọn mục chứa "ma quỷ" theo **chữ menu server**
    (cmd 63; nsm1 = index 2), không bấm mù.
-6. Ở map 139: nhặt rồi đánh `Auto.fieldAB(-1, MOB_NORMAL)` — chỉ quái thường, `Char.fieldFC=false` (không săn tinh
+7. Ở map 139: nhặt rồi đánh `Auto.fieldAB(-1, MOB_NORMAL)` — chỉ quái thường, `Char.fieldFC=false` (không săn tinh
    anh / thủ lĩnh), quái level ngoài **60..69** bị bỏ cả khi chọn mục tiêu lẫn mục tiêu phụ skill lan
    (`-Dnso.vdmq.minLevel/maxLevel`). Không đổi khu: vào khu nào đánh khu đó.
 

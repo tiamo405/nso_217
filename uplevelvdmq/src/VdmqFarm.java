@@ -24,6 +24,15 @@ final class VdmqFarm {
     /** Vật phẩm cần nhặt (hiện cả số lượng trong túi lên uplevel_monitor). */
     static final int[] ITEMS = {455, 456, 454, 575, 573, 577, 574, 778};
     private static final long RETRY_MS = 10L * 60L * 1000L;
+    /** Tajima (npc 12, Làng Tone) menu 6 = nút đảo "Không nhận kinh nghiệm" (như nhanexp_and_doiyenquaxu.py). */
+    static final int TAJIMA_NPC = 12;
+    private static final int NO_EXP_MENU = 6;
+    /** Quái VDMQ lv64, rớt đồ khi chênh lệch <= 7 lv -> từ lv71 bật "Không nhận kinh nghiệm", dưới 71 tắt. */
+    static final int NO_EXP_LEVEL = Integer.getInteger("nso.vdmq.noExpLevel", 71).intValue();
+    /** Trạng thái server báo sau lần bấm gần nhất; null = chưa biết (mỗi tiến trình hỏi lại 1 lần). */
+    private static volatile Boolean noExp;
+    private static volatile int noExpSeq;
+    private static long noExpRetryAt;
 
     private static final Buy MASK = new Buy("MASK", 32, 45);
     private static final Buy PHU = new Buy("PHU", 14, 30);
@@ -71,6 +80,12 @@ final class VdmqFarm {
             enter(bot);
             return true;
         }
+        if (noExpWrong(me)) {
+            // vừa lên lv71 khi đang đánh: về Tone bật "Không nhận kinh nghiệm" rồi vào lại
+            logEvery("noexp-leave", 10000L, "level=" + me.clevel + " cần đổi Không nhận kinh nghiệm -> về Làng Tone");
+            bot.goMap(TONE_MAP);
+            return true;
+        }
         logEvery("diag", 60000L, "level=" + me.clevel + " exp=" + me.gameBE + " khu=" + TileMap.zoneID
                 + " hp=" + me.cHP + "/" + me.cMaxHP + " lượng=" + me.luong + " bagFree=" + Char.fieldBF()
                 + " đồ=" + itemCounts(me) + " mobs=" + Uplevel49Kit.describeMobs());
@@ -88,6 +103,9 @@ final class VdmqFarm {
         if (TileMap.mapID != TONE_MAP) {
             logEvery("route", 10000L, "đi Làng Tone từ map " + TileMap.mapID);
             bot.goMap(TONE_MAP);
+            return;
+        }
+        if (!ensureNoExp(Char.getMyChar())) {
             return;
         }
         if (Uplevel35Support.walkToNpc(KAMAKURA_NPC) == null || System.currentTimeMillis() - menuAt < 5000L) {
@@ -118,6 +136,64 @@ final class VdmqFarm {
         log(TileMap.mapID == MAP ? "vào map " + MAP + " khu " + TileMap.zoneID : "chưa vào được, map=" + TileMap.mapID);
     }
 
+    /** Đúng trạng thái "Không nhận kinh nghiệm" cho level hiện tại? (null = chưa biết = cần bấm để đọc). */
+    static boolean noExpWrong(Char me) {
+        return noExpMismatch(me) && System.currentTimeMillis() >= noExpRetryAt;
+    }
+
+    /** status.properties vdmqNoExp: "on" = đang bật Không nhận kinh nghiệm, "off" = đang nhận exp, "" = chưa biết. */
+    static String noExpStatus() {
+        Boolean v = noExp;
+        return v == null ? "" : v.booleanValue() ? "on" : "off";
+    }
+
+    private static boolean noExpMismatch(Char me) {
+        return noExp == null || noExp.booleanValue() != me.clevel >= NO_EXP_LEVEL;
+    }
+
+    /**
+     * Ở Làng Tone: bấm Tajima menu 6 (nút đảo, server chỉ báo trạng thái sau khi bấm) tới khi khớp level, tối đa
+     * 2 lần. true = xong / bỏ qua (lỗi thì 10 phút sau thử lại, vẫn đi đánh); false = đang đi tới Tajima.
+     */
+    private static boolean ensureNoExp(Char me) {
+        if (!noExpWrong(me)) {
+            return true;
+        }
+        boolean want = me.clevel >= NO_EXP_LEVEL;
+        if (Uplevel35Support.walkToNpc(TAJIMA_NPC) == null) {
+            if (GameScr.fieldAI(TAJIMA_NPC) != null) {
+                return false;
+            }
+            log("không thấy Tajima ở map " + TileMap.mapID + ", bỏ qua Không nhận kinh nghiệm 10 phút");
+            noExpRetryAt = System.currentTimeMillis() + RETRY_MS;
+            return true;
+        }
+        for (int i = 0; i < 2 && noExpMismatch(me); i++) {
+            int seq = noExpSeq;
+            GameScr.fieldAB(TAJIMA_NPC, NO_EXP_MENU, 0);
+            long deadline = System.currentTimeMillis() + 8000L;
+            while (noExpSeq == seq && System.currentTimeMillis() < deadline) {
+                Auto.fieldAA(100L);
+            }
+            if (noExpSeq == seq) {
+                break;
+            }
+            Auto.fieldAA(600L);
+        }
+        if (GameCanvas.menu != null) {
+            GameCanvas.menu.showMenu = false;
+        }
+        if (noExpMismatch(me)) {
+            noExpRetryAt = System.currentTimeMillis() + RETRY_MS;
+            log("NOEXP lỗi: level=" + me.clevel + " muốn " + (want ? "bật" : "tắt") + ", server báo "
+                    + (noExp == null ? "không trả lời" : noExp.booleanValue() ? "đang bật" : "đang tắt")
+                    + " -> thử lại sau 10 phút, vẫn đi đánh");
+        } else {
+            log("NOEXP level=" + me.clevel + " -> Không nhận kinh nghiệm " + (want ? "BẬT" : "TẮT"));
+        }
+        return true;
+    }
+
     /** Mở menu Kamakura, chờ menu server (cmd 63) tối đa 4s. */
     private static boolean openKamakura() {
         int seq = menuSeq;
@@ -143,6 +219,11 @@ final class VdmqFarm {
     /** Uplevel35to49.onServerText (transform): chữ server (-24 info, -25 alert, -26 dialog, npc) -> log. */
     static void onServerText(String kind, String text) {
         logEvery("srv-" + text, 30000L, "SERVER " + kind + ": " + text);
+        String low = text.toLowerCase();
+        if (low.indexOf("không nhận kinh nghiệm") >= 0 && (low.indexOf("đã bật") >= 0 || low.indexOf("đã tắt") >= 0)) {
+            noExp = Boolean.valueOf(low.indexOf("đã bật") >= 0);
+            noExpSeq++;
+        }
         if (text.indexOf("hiệu lực nhãn phù") >= 0) {
             PHU.retryAt = System.currentTimeMillis() + RETRY_MS; // phù cũ còn hạn: khỏi thử dùng thêm
         }

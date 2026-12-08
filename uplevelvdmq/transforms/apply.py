@@ -11,7 +11,7 @@ Mỗi bước tìm đúng số chỗ cần thay; không khớp -> thoát lỗi (
 - Auto: bỏ quái ngoài lv6x ở map VDMQ (chọn mục tiêu + mục tiêu phụ của skill lan).
 - Code.fieldAA(ItemTemplate): nhặt vật phẩm VDMQ / sự kiện / bình 5x.
 - Controller: menu động cmd 63 -> VdmqFarm.onServerMenu (chọn "Vùng Đất Ma Quỷ" theo chữ).
-- UplevelStatus: thêm vdmqItems (số lượng vật phẩm trong túi) cho uplevel_monitor.
+- UplevelStatus: thêm vdmqItems (số lượng vật phẩm trong túi) và vdmqNoExp (on/off) cho uplevel_monitor.
 - AccountAutoManager: UplevelStatus runtime=uplevelvdmq.
 """
 from __future__ import annotations
@@ -72,6 +72,7 @@ def main(argv: list[str]) -> int:
 
     replace(w / "UplevelStatus.java", '        writeAtomic("status.properties", p.toString());\n',
             '        prop(p, "vdmqItems", inGame ? VdmqFarm.itemCounts(me) : "");\n'
+            '        prop(p, "vdmqNoExp", inGame ? VdmqFarm.noExpStatus() : "");\n'
             '        writeAtomic("status.properties", p.toString());\n', "UplevelStatus status.properties")
 
     replace(w / "AccountAutoManager.java", 'UplevelStatus.start("UPLEVEL", "uplevel49to6x");',

@@ -33,6 +33,12 @@ class VdmqTest(unittest.TestCase):
         ids = [int(x) for x in re.search(r"ITEMS = \{([^}]*)\}", SRC).group(1).split(",")]
         self.assertEqual(ids, [455, 456, 454, 575, 573, 577, 574, 778])
 
+    def test_no_exp_threshold(self):
+        # quái map 139 lv64, rớt đồ khi chênh <= 7 lv -> bật Không nhận kinh nghiệm từ lv71; Tajima npc 12 menu 6
+        self.assertIn('getInteger("nso.vdmq.noExpLevel", 71)', SRC)
+        self.assertIn("TAJIMA_NPC = 12", SRC)
+        self.assertIn("NO_EXP_MENU = 6", SRC)
+
     def test_delete_list_keeps_farm_items(self):
         dell = {int(x) for x in re.split(r"[;\s]+", (ROOT / "delllllllllll.txt").read_text()) if x}
         keep = {455, 456, 454, 575, 573, 577, 574, 778, 613, 614, 538} | set(range(13, 23))
