@@ -13,6 +13,7 @@ Mỗi bước tìm đúng số chỗ cần thay; không khớp -> thoát lỗi (
 - Controller: menu động cmd 63 -> VdmqFarm.onServerMenu (chọn "Vùng Đất Ma Quỷ" theo chữ).
 - UplevelStatus: thêm vdmqItems (số lượng vật phẩm trong túi) và vdmqNoExp (on/off) cho uplevel_monitor.
 - AccountAutoManager: UplevelStatus runtime=uplevelvdmq.
+- Controller: danh sách nhân vật xếp level giảm dần (VdmqRoster) -> luôn chơi nhân vật level cao nhất.
 """
 from __future__ import annotations
 
@@ -69,6 +70,10 @@ def main(argv: list[str]) -> int:
             "                            if (Code.fieldAB instanceof As20) As20.uplevelServerMenu(63, var195);\n"
             "                            VdmqFarm.onServerMenu(var195);\n",
             "Controller menu cmd 63")
+
+    replace(w / "Controller.java", "AccountAutoManager.onCharacterList(var49.name);",
+            "AccountAutoManager.onCharacterList(VdmqRoster.byLevelDesc(var49.name, var49.level));",
+            "Controller onCharacterList")
 
     replace(w / "UplevelStatus.java", '        writeAtomic("status.properties", p.toString());\n',
             '        prop(p, "vdmqItems", inGame ? VdmqFarm.itemCounts(me) : "");\n'
