@@ -18,7 +18,7 @@ from tests.test_uplevel35to49 import Reader, find_rms_home
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ROOT / "uplevel49to6x"
-GEAR_SRC = RUNTIME / "src" / "Uplevel6xGear.java"
+GEAR_SRC = ROOT / "uplevel35to49" / "src" / "Uplevel6xGear.java"
 
 # id -> (type/ô, gender, level, tên)
 GEAR = {
@@ -29,6 +29,21 @@ GEAR = {
     152: (4, 1, 55, "Kim Triền Thủ"), 153: (4, 0, 55, "Kim Triền Thủ"), 188: (5, 2, 56, "Nhẫn Kim cương"),
     162: (2, 1, 57, "Kim Giáp Y"), 163: (2, 0, 57, "Kim Giáp Y"), 193: (3, 2, 58, "Dây Chuyền Hồng Bảo"),
     172: (0, 1, 59, "Ngân Bội Tuyến"), 173: (0, 0, 59, "Ngân Hoa Trâm"),
+    # 3x / 4x (uplevel35to49)
+    96: (1, 2, 30, "Trấn Ma Kiếm"), 97: (1, 2, 40, "Sinh Tử Kiếm"), 116: (1, 2, 30, "Mạc Sầu Tiêu"),
+    117: (1, 2, 40, "Triệt Tà Tiêu"), 101: (1, 2, 30, "Hộ Công Dao"), 102: (1, 2, 40, "Vô Ảnh Dao"),
+    111: (1, 2, 30, "Phụng Tiễn Cung"), 112: (1, 2, 40, "Trác Tâm Cung"), 106: (1, 2, 30, "Khổng Đao"),
+    107: (1, 2, 40, "Nộ Thiên Đao"), 121: (1, 2, 30, "Phong Linh Quạt"), 122: (1, 2, 40, "Vấn Thiên Quạt"),
+    128: (8, 1, 31, "Giày Thiên Tằm"), 129: (8, 0, 31, "Giày Thiên Tằm"), 176: (9, 2, 32, "Bùa Phúc Mệnh"),
+    138: (6, 1, 33, "Quần Tơ Tằm"), 139: (6, 0, 33, "Quần Tơ Tằm"), 181: (7, 2, 34, "Bạch Ngọc Bội"),
+    148: (4, 1, 35, "Kim Long Thủ"), 149: (4, 0, 35, "Kim Long Thủ"), 186: (5, 2, 36, "Nhẫn Thạch Lam"),
+    158: (2, 1, 37, "Áo Tơ Tằm"), 159: (2, 0, 37, "Áo Tơ Tằm"), 191: (3, 2, 38, "Dây Chuyền Vàng"),
+    168: (0, 1, 39, "Dây Kim Tuyến"), 169: (0, 0, 39, "Kim Lân Trâm"),
+    130: (8, 1, 41, "Hoắc Giáp Ngoa"), 131: (8, 0, 41, "Hoắc Giáp Ngoa"), 177: (9, 2, 42, "Bùa Thánh Ý"),
+    140: (6, 1, 43, "Hoắc Giáp"), 141: (6, 0, 43, "Hoắc Giáp"), 182: (7, 2, 44, "Ngọc Bội Hổ Phách"),
+    150: (4, 1, 45, "Hoắc Thiết Thủ"), 151: (4, 0, 45, "Hoắc Thiết Thủ"), 187: (5, 2, 46, "Nhẫn Opal"),
+    160: (2, 1, 47, "Hoắc Giáp Y"), 161: (2, 0, 47, "Hoắc Giáp Y"), 192: (3, 2, 48, "Dây Chuyền Lục Bảo"),
+    170: (0, 1, 49, "Dây Hoắc Tuyến"), 171: (0, 0, 49, "Bích Hoa Trâm"),
 }
 WEAPON_BY_CLASS = [-1, 98, 118, 103, 113, 108, 123]
 
@@ -187,6 +202,16 @@ public class Gear6xPureTest {
         check(!want(133, 8, 0, 51, 60, 1, 1, 12), "giày nữ cho nam");
         check(want(133, 8, 0, 51, 60, 0, 1, 12), "giày nữ cho nữ");
         check(!want(124, 8, 1, 10, 60, 1, 1, -1), "đồ ngoài bảng");
+        // 3x / 4x: lv36 nhẫn 36, lên 46 thì nhẫn 46 đè lên; vũ khí theo phái mọi bậc
+        check(want(186, 5, 2, 36, 36, 1, 1, 26), "lv36 nhẫn 36 thay nhẫn 26");
+        check(!want(186, 5, 2, 36, 46, 1, 1, 46), "đã mặc nhẫn 46 thì bỏ nhẫn 36");
+        check(want(187, 5, 2, 46, 46, 1, 1, 36), "lv46 nhẫn 46 đè nhẫn 36");
+        check(!want(187, 5, 2, 46, 45, 1, 1, 36), "lv45 chưa mặc được nhẫn 46");
+        check(want(97, 1, 2, 40, 41, 1, 1, 30) && !want(97, 1, 2, 40, 41, 1, 2, 30), "kiếm lv40 chỉ cho kiếm");
+        check(!want(95, 1, 2, 20, 41, 1, 1, -1), "vũ khí 2x ngoài bảng");
+        check(!want(159, 2, 0, 37, 40, 1, 1, 27), "áo nữ cho nam");
+        check(Uplevel6xGear.sellOld(186) && Uplevel6xGear.sellOld(94) && !Uplevel6xGear.sellOld(849)
+                && !Uplevel6xGear.sellOld(-1), "bán đồ cũ: chỉ id chuẩn 94..193");
         // đá: chỉ 4, 5
         for (int id = 0; id < 12; id++) {
             check(Uplevel6xGear.wantStone(id) == (id == 4 || id == 5), "đá " + id);

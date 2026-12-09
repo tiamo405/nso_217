@@ -55,6 +55,28 @@ Không nhận lại nhiệm vụ đang làm, không làm lại bước đã xong
 server** (`ctaskId`, `taskMaint.index`, `taskMaint.count`). Restart / mất kết nối / đổi JVM → đăng nhập lại
 → tiếp tục đúng bước và số lượng (đã chạy thật: dừng ở 46/500, chạy lại tiếp từ 49/500).
 
+## Đồ 3x/4x (`src/Uplevel6xGear.java`, dùng chung với uplevel49to6x)
+
+Mỗi tick nhiệm vụ 24..32 (`Uplevel49Task.tick`, kể cả lúc levelUp): món đã vào túi xử lý trước, rồi đi nhặt
+đồ 3x/4x hợp level rơi trong bán kính 400 (hành trang còn chỗ). Món vào túi: hỏi giá → 5 yên (không chỉ số) thì bán,
+khác thì mặc; mặc xong **bán món cũ vừa tháo** nếu là đồ chuẩn id 94..193 và chưa nâng cấp (`upgrade == 0`; đồ khóa vẫn bán
+được tại chỗ, đồ +N thì server không mua → giữ trong túi) (không đụng đồ sự kiện/thời trang).
+Chỉ nhặt khi `level <= clevel`, đúng giới tính (nam 1 / nữ 0; bùa, bội, nhẫn, dây chuyền, vũ khí = cả hai),
+vũ khí đúng phái, ô đang trống hoặc đang mặc món level thấp hơn (lv36 nhẫn 36, lên 46 nhặt nhẫn 46 đè lên).
+
+| ô | 3x nam / nữ | 4x nam / nữ |
+|---|---|---|
+| 1 vũ khí (lv30/40) | kiếm 96/97, tiêu 116/117, dao 101/102, cung 111/112, đao 106/107, quạt 121/122 | |
+| 8 giày (31/41) | 128 / 129 | 130 / 131 |
+| 9 bùa (32/42) | 176 | 177 |
+| 6 quần (33/43) | 138 / 139 | 140 / 141 |
+| 7 ngọc bội (34/44) | 181 | 182 |
+| 4 găng (35/45) | 148 / 149 | 150 / 151 |
+| 5 nhẫn (36/46) | 186 | 187 |
+| 2 áo (37/47) | 158 / 159 | 160 / 161 |
+| 3 dây chuyền (38/48) | 191 | 192 |
+| 0 nón (39/49) | 168 / 169 | 170 / 171 |
+
 ## Bảng nhiệm vụ (ctaskId từ dữ liệu server)
 
 ctaskId lấy từ `GameScr.tasks/mapTasks` mà server gửi (RMS `vjdata.rs`), không suy từ số thứ tự trên web.

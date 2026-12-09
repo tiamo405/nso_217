@@ -59,7 +59,7 @@ public final class Uplevel49to6x {
             lastMapZone = mapZone;
             PICKER.reset();
         }
-        int[] wanted = Uplevel6xGear.wantedIds(me);
+        int[] wanted = Uplevel6xGear.wantedIds(me, true);
         Uplevel35to49.logEvery(TAG + "-diag", 60000L, TAG + " DIAG level=" + me.clevel + " exp=" + me.gameBE
                 + " khu=" + TileMap.zoneID + " người khác=" + Uplevel49Kit.otherPlayers() + " bagFree=" + Char.fieldBF()
                 + " cầnNhặt=" + Uplevel49Farm.ids(wanted) + " mobs=" + Uplevel49Kit.describeMobs()

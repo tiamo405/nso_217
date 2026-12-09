@@ -12,9 +12,13 @@
 abstract class Uplevel49Task extends Uplevel35Task {
     static final boolean RESTOCK = !"false".equals(System.getProperty("nso.uplevel49.potions"));
     static final M35HpPotions POTIONS = new M35HpPotions();
+    /** Đồ 3x/4x vừa nhặt vào túi: hỏi giá -> bán rác / mặc, rồi bán món cũ tháo ra. */
+    static final Uplevel6xGear GEAR = new Uplevel6xGear();
+    static final Uplevel49Kit.Picker GEAR_PICKER = new Uplevel49Kit.Picker("GEAR");
+    private static int gearMapZone = Integer.MIN_VALUE;
 
     final void tick(As35 bot, Char me, Task task) {
-        if (!restockAtSchool(bot, me)) {
+        if (!restockAtSchool(bot, me) || GEAR.tickBag(me) || pickGear(me)) {
             return;
         }
         this.step(bot, me, task);
@@ -32,6 +36,23 @@ abstract class Uplevel49Task extends Uplevel35Task {
         } finally {
             M35HpPotions.shopMap = -1;
         }
+    }
+
+    /** Đồ 3x/4x hợp level rơi trong bán kính 400 (mọi nhiệm vụ, cả lúc levelUp). true = đang đi nhặt. */
+    static boolean pickGear(Char me) {
+        int mapZone = TileMap.mapID * 1000 + TileMap.zoneID;
+        if (mapZone != gearMapZone) {
+            gearMapZone = mapZone; // itemMapID chỉ có nghĩa trong một khu.
+            GEAR_PICKER.reset();
+        }
+        if (Char.fieldBF() <= 0) {
+            return false;
+        }
+        int[] gear = Uplevel6xGear.wantedIds(me, false);
+        Uplevel35to49.logEvery("gear-diag", 60000L, "GEAR DIAG level=" + me.clevel + " đồ="
+                + Uplevel6xGear.describeBody(me) + " cầnNhặt=" + Uplevel49Farm.ids(gear) + " đất="
+                + Uplevel49Kit.describeGround());
+        return gear.length > 0 && GEAR_PICKER.tick(me, gear, 400, false);
     }
 
     /** Bước giữa của nhiệm vụ (task.index 0..n-2), gọi mỗi tick sau khi đã đủ bình. */

@@ -10,7 +10,7 @@ ghép trong thư mục tạm, mọi hook qua `transforms/apply.py`.
 ```
 uplevel49to6x/
   src/Uplevel49to6x.java    giai đoạn farm: farmTick (bình HP/MP, đồ trong túi, đi map 62, đổi khu, nhặt, đánh)
-  src/Uplevel6xGear.java    bảng đồ 5x, chọn món cần nhặt, hỏi giá -> bán (5 yên) / mặc
+  (Uplevel6xGear.java nằm ở uplevel35to49/src, dùng chung: bảng đồ 3x/4x/5x, chọn món cần nhặt, hỏi giá -> bán (5 yên) / mặc, bán món cũ)
   src/Uplevel6xSkills.java  skill lv50: cộng điểm + đổi skill đánh từ lv53
   transforms/apply.py       hook Uplevel35to49.phase/hasTaskWork, As35.fieldAA/selectAttackSkill, UplevelStatus
   scripts/                  build / build-workers / start / stop / status / logs (.sh + .cmd Windows)
