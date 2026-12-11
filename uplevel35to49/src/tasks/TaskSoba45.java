@@ -20,11 +20,9 @@ final class TaskSoba45 extends Uplevel49Task {
     static final int RIKUDOU = 25;
     static final int TA_THU_ORDER = 1;
     static final int MAX_NVHN_STARTS = 6;
-    static final int MAX_TA_THU_SESSIONS = 3;
 
     private int nvhnStarts;
     private long nextActionAt;
-    private int taThuSessions;
     private int receiveAttempts;
     private int returnAttempts;
     private int remainingRuns = -2;
@@ -42,7 +40,6 @@ final class TaskSoba45 extends Uplevel49Task {
     void reset() {
         this.nvhnStarts = 0;
         this.nextActionAt = 0L;
-        this.taThuSessions = 0;
         this.receiveAttempts = 0;
         this.returnAttempts = 0;
         this.remainingRuns = -2;
@@ -127,12 +124,7 @@ final class TaskSoba45 extends Uplevel49Task {
             return;
         }
         if (order != null) {
-            if (this.taThuSessions >= MAX_TA_THU_SESSIONS) {
-                bot.finish("nhiệm vụ 30: TaThu chạy " + this.taThuSessions + " lần chưa xong Tà Thú " + order.count + "/"
-                        + order.maxCount + " (lần dừng cuối: " + Uplevel49Session.lastStopReason + ")");
-                return;
-            }
-            ++this.taThuSessions;
+            // Không giới hạn số phiên: bot khác hay hạ boss trước, cứ chạy lại tới khi đủ (mỗi phiên 45 phút rồi về tiếp tế).
             this.nextActionAt = now + 10000L;
             Uplevel49Session.startTaThu(bot, me, task, order);
             return;

@@ -118,6 +118,7 @@ xếp Auto; hook đầu `fieldAA()` của chúng trả quyền về As35 ngay kh
 thời gian (NVHN 4 giờ, Tà Thú 45 phút). `onDailyTasksFinished/onDailyLimitReached` của runtime này không
 lật hình / đi hang. Hết lượt NVHN hoặc Tà Thú hôm nay → ghi ngày vào `uplevel49-state`, dừng nhân vật
 (server giữ tiến độ, chạy lại ngày sau). Bước nào là NVHN / Tà Thú đọc từ tên bước server gửi.
+Tà Thú không giới hạn số phiên: hết 45 phút thì về tiếp tế rồi chạy phiên mới tới khi đủ 1/1.
 
 ## Xác minh dữ liệu
 
