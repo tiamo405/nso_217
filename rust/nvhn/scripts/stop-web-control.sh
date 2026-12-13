@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Dừng tiến trình nso-nvhn (web hoặc chạy một lượt) đang dùng thư mục run này.
+# Mọi tài khoản đang chạy bị ngắt kết nối. Cấu hình web vẫn nhớ "đang muốn chạy":
+# lần mở web sau sẽ tự chạy tiếp; muốn dừng hẳn thì bấm "Dừng tất cả" trên web trước.
+set -euo pipefail
+source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+
+if ! pid=$(nvhn_running_pid); then
+    echo "Không có nso-nvhn nào đang chạy với $NVHN_RUN_DIR."
+    exit 0
+fi
+kill "$pid"
+for _ in $(seq 1 50); do
+    kill -0 "$pid" 2>/dev/null || { echo "Đã dừng nso-nvhn (PID $pid)."; exit 0; }
+    sleep 0.1
+done
+echo "PID $pid chưa thoát sau 5 giây; kiểm tra lại rồi tự kill -9 nếu cần." >&2
+exit 1

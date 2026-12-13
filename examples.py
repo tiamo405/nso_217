@@ -6,8 +6,8 @@ from hoatdong import NSOActivityClient
 
 # Sửa trực tiếp thông tin test tại đây.
 from server_config import GAME_HOST as HOST, GAME_PORT as PORT
-USERNAME = "acctest2"
-PASSWORD = "000111"
+USERNAME = "luongclone1"
+PASSWORD = "cuibapvh123"
 
 
 def main():

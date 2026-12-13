@@ -1,0 +1,22 @@
+# Ví dụ unit systemd cho web điều khiển NVHN (Rust).
+# Sửa User và đường dẫn, rồi:
+#   sudo cp nso-nvhn-web.service.example /etc/systemd/system/nso-nvhn-web.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now nso-nvhn-web
+# Tiến trình bị chết sẽ được systemd bật lại; web nhớ "đang muốn chạy" nên tự chạy tiếp.
+[Unit]
+Description=NSO NVHN (Rust) web control
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=CHANGE_ME
+WorkingDirectory=/path/to/NSO_217
+ExecStart=/path/to/NSO_217/rust/nvhn/scripts/run-web-control.sh
+Restart=always
+RestartSec=5
+# Mỗi tài khoản là một socket: 250 luồng cần hơn giới hạn 1024 mặc định một chút là đủ.
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

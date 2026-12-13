@@ -30,3 +30,10 @@ ta-thu-runtime/ta-thu-state/
 *.tmp
 .proxy-tk.txt.swp
 uplevelvdmq/run/
+
+# Rust NVHN runner: *.rs ở trên là cache RecordStore của Java, không phải mã Rust
+!rust/**/*.rs
+rust/*/target/
+rust/*/run/
+.codex
+.agents

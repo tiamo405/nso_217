@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVHN · Rust</title>
+<style>
+:root{
+  --bg:#0d1014;--panel:#141920;--panel2:#1a2029;--line:#252d38;--ink:#e6eaf0;--mute:#8793a3;--dim:#5d6877;
+  --ok:#4cc38a;--run:#5aa9ff;--wait:#c9a25a;--bad:#f0625f;--stop:#8793a3;--acc:#f2b84b;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+@media (prefers-color-scheme:light){:root{
+  --bg:#f3f4f6;--panel:#fff;--panel2:#f7f8fa;--line:#e1e5ea;--ink:#161b22;--mute:#5b6675;--dim:#8a94a2;
+  --ok:#1f9d63;--run:#2176d9;--wait:#a8791c;--bad:#d1403d;--stop:#6b7685;--acc:#b97a06;
+}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:13px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.mute{color:var(--mute)}.dim{color:var(--dim)}
+header{display:flex;align-items:center;gap:18px;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+.brand{font-weight:700;letter-spacing:.02em;display:flex;align-items:baseline;gap:8px}
+.brand b{color:var(--acc)}
+.brand small{color:var(--mute);font-weight:400}
+.hstat{display:flex;gap:16px;margin-left:auto;flex-wrap:wrap}
+.hstat div{display:flex;flex-direction:column;line-height:1.2}
+.hstat span{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+.hstat b{font-family:var(--mono);font-weight:600}
+main{padding:14px 18px 60px;max-width:1800px;margin:0 auto}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.btn{border:1px solid var(--line);background:var(--panel2);padding:6px 12px;border-radius:6px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--mute)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.go{background:var(--ok);border-color:var(--ok);color:#06140d;font-weight:600}
+.btn.warn{border-color:var(--bad);color:var(--bad)}
+.btn.sm{padding:3px 8px;font-size:12px}
+a.btn{color:inherit}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:99px;font-size:12px;border:1px solid var(--line);white-space:nowrap}
+.pill i{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+.p-running{color:var(--run)}.p-connecting,.p-reconnecting{color:var(--acc)}.p-queued{color:var(--wait)}
+.p-done{color:var(--ok)}.p-failed{color:var(--bad)}.p-stopped,.p-idle{color:var(--stop)}
+.p-running i{animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.p-running i{animation:none}}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;margin-bottom:10px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
+.tile span{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);display:block}
+.tile b{font:600 20px/1.25 var(--mono)}
+.tile small{color:var(--mute);font-family:var(--mono)}
+.meter{height:6px;background:var(--panel2);border:1px solid var(--line);border-radius:99px;overflow:hidden;margin:0 0 14px}
+.meter div{height:100%;background:var(--ok);width:0;transition:width .4s}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-bottom:12px}
+.card>h2{margin:0;padding:9px 14px;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--mute);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.cfg{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px 26px;padding:14px}
+.cfg h3{margin:0 0 8px;font-size:12px;color:var(--acc);font-weight:600}
+.cfg label{display:flex;align-items:center;gap:8px;margin:6px 0}
+.cfg label.col{flex-direction:column;align-items:stretch;gap:3px}
+.cfg input[type=number],.cfg input[type=time],.cfg input[type=text]{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:5px 8px;width:100%}
+.cfg small{color:var(--mute)}
+.note{color:var(--mute);font-size:12px;margin:6px 0 0}
+.filters{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:9px 12px;border-bottom:1px solid var(--line)}
+.chip{border:1px solid var(--line);background:transparent;border-radius:99px;padding:3px 10px;cursor:pointer;font-size:12px}
+.chip b{font-family:var(--mono);font-weight:600;margin-left:4px;color:var(--mute)}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}.chip.on b{color:var(--bg)}
+#q{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 9px;min-width:210px;margin-left:auto}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);text-align:left;font-weight:600;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;background:var(--panel)}
+td{padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--panel2)}
+tbody tr.sel{background:color-mix(in srgb,var(--run) 12%,transparent)}
+td.ev{white-space:normal;min-width:240px;max-width:460px;color:var(--mute);font-size:12px}
+.evt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mini{width:92px;height:5px;background:var(--panel2);border-radius:99px;overflow:hidden;margin-top:3px;border:1px solid var(--line)}
+.mini div{height:100%;background:var(--run)}
+.mini.g div{background:var(--ok)}.mini.r div{background:var(--bad)}
+.dots{display:inline-flex;gap:3px;margin-left:6px;vertical-align:middle}
+.dots i{width:8px;height:8px;border-radius:2px;border:1px solid var(--dim);display:inline-block}
+.dots i.d{background:var(--ok);border-color:var(--ok)}.dots i.c{background:var(--run);border-color:var(--run)}
+.dots i.p{background:var(--wait);border-color:var(--wait)}.dots i.x{background:var(--dim)}
+.empty{padding:34px;text-align:center;color:var(--mute)}
+.more{padding:10px;text-align:center}
+aside{position:fixed;top:0;right:0;bottom:0;width:min(760px,100vw);background:var(--panel);border-left:1px solid var(--line);z-index:10;display:none;flex-direction:column;box-shadow:-18px 0 40px rgba(0,0,0,.35)}
+aside.open{display:flex}
+aside header{position:static;border-bottom:1px solid var(--line);padding:10px 14px;gap:10px}
+aside h2{margin:0;font-size:15px}
+.dbody{padding:12px 14px;overflow:auto;flex:0 0 auto;max-height:44%}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px;margin-bottom:12px}
+.kv div span{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+.logbar{display:flex;gap:10px;align-items:center;padding:7px 14px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--panel2);font-size:12px}
+#log{flex:1;overflow:auto;margin:0;padding:10px 14px;font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;background:var(--bg)}
+#log .s{color:var(--dim)}#log .g{color:var(--ok)}#log .r{color:var(--bad)}#log .w{color:var(--acc)}#log .h{color:var(--run);font-weight:600}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;z-index:20;display:none;max-width:min(720px,92vw);box-shadow:0 8px 30px rgba(0,0,0,.4)}
+#toast.err{background:var(--bad);color:#fff}
+.msgs{max-height:180px;overflow:auto;padding:8px 14px;font:12px/1.55 var(--mono);color:var(--mute)}
+.px{display:flex;gap:8px;align-items:center;font-family:var(--mono);font-size:12px;margin:3px 0}
+.offline{background:var(--bad);color:#fff;padding:6px 18px;display:none}
+:focus-visible{outline:2px solid var(--run);outline-offset:1px}
+</style>
+</head>
+<body>
+<div class="offline" id="offline">Mất kết nối tới tiến trình nso-nvhn — đang thử lại…</div>
+<header>
+  <div class="brand"><span>NVHN <b>Rust</b></span><small id="server"></small></div>
+  <span class="pill p-idle" id="runpill"><i></i><span>—</span></span>
+  <div class="hstat">
+    <div><span>RAM</span><b id="h-ram">—</b></div>
+    <div><span>CPU</span><b id="h-cpu">—</b></div>
+    <div><span>Luồng HĐH</span><b id="h-thr">—</b></div>
+    <div><span>Tiến trình chạy</span><b id="h-up">—</b></div>
+    <div><span>Giờ máy chủ game</span><b id="h-now">—</b></div>
+  </div>
+</header>
+<main>
+  <div class="bar">
+    <button class="btn go" id="b-start" title="Chạy các tài khoản chưa xong; tài khoản đã xong được bỏ qua">▶ Chạy tiếp</button>
+    <button class="btn" id="b-fresh" title="Dừng, xoá đánh dấu đã xong và chạy lại toàn bộ account.csv từ đầu">↻ Chạy lại từ đầu</button>
+    <button class="btn warn" id="b-stop">■ Dừng tất cả</button>
+    <span class="mute" id="runinfo"></span>
+    <button class="btn" id="b-cfg" style="margin-left:auto">⚙ Cấu hình</button>
+  </div>
+
+  <div class="tiles">
+    <div class="tile"><span>Tài khoản</span><b id="t-total">0</b> <small id="t-lanes"></small></div>
+    <div class="tile"><span>Đang chạy</span><b id="t-run" style="color:var(--run)">0</b> <small id="t-conn"></small></div>
+    <div class="tile"><span>Đang chờ</span><b id="t-queue" style="color:var(--wait)">0</b></div>
+    <div class="tile"><span>Xong</span><b id="t-done" style="color:var(--ok)">0</b></div>
+    <div class="tile"><span>Lỗi / dừng</span><b id="t-bad" style="color:var(--bad)">0</b> <small id="t-stop"></small></div>
+    <div class="tile"><span>Nhân vật xong hôm nay</span><b id="t-chars">0</b> <small id="t-chars2"></small></div>
+    <div class="tile"><span>Nhiệm vụ lượt này</span><b id="t-tasks">0</b> <small id="t-rate"></small></div>
+    <div class="tile"><span>Rớt mạng · Watchdog</span><b id="t-dc">0</b> <small id="t-wd"></small></div>
+  </div>
+  <div class="meter" title="Tài khoản đã xong / tổng"><div id="meter"></div></div>
+
+  <section class="card" id="cfgcard" hidden>
+    <h2>Cấu hình <span class="mute" style="text-transform:none;letter-spacing:0" id="cfgdirty"></span></h2>
+    <form class="cfg" id="cfgform">
+      <div>
+        <h3>Luồng chạy</h3>
+        <label class="col">Số luồng (worker)<input type="number" name="workers" min="0" max="100000">
+          <small>account.csv được chia đều thành các khối liên tiếp, mỗi luồng chạy lần lượt tài khoản của mình. 0 = mỗi tài khoản một luồng (chạy tất cả cùng lúc).</small></label>
+        <label class="col">Giãn cách giữa các luồng khi khởi động (ms)<input type="number" name="stagger_ms" min="0" max="600000"></label>
+        <label class="col">Watchdog (giây)<input type="number" name="watchdog_secs" min="0" max="86400">
+          <small>Tài khoản không có tiến triển quá số giây này sẽ được đăng nhập lại. 0 = tắt.</small></label>
+      </div>
+      <div>
+        <h3>Thao tác không hoàn tác được</h3>
+        <label><input type="checkbox" name="delete_items"> Xoá vật phẩm theo delllllllllll.txt</label>
+        <label><input type="checkbox" name="buy_hat"> Mua Mũ Noel khi chưa có</label>
+        <h3 style="margin-top:14px">Proxy SOCKS5</h3>
+        <label><input type="checkbox" name="use_proxy"> Dùng proxy trong proxy-tk.txt</label>
+        <label><input type="checkbox" name="proxy_use_local"> Chia thêm một phần luồng cho mạng của máy</label>
+        <div id="pxlist"></div>
+        <p class="note" id="pxnote"></p>
+        <button class="btn sm" type="button" id="b-px">Kiểm tra proxy & chia lại</button>
+      </div>
+      <div>
+        <h3>Chạy lại từ đầu theo lịch (GMT+7)</h3>
+        <label><input type="checkbox" name="sched_enabled"> Bật lịch</label>
+        <label class="col">Lần đầu lúc<input type="time" name="sched_start"></label>
+        <label class="col">Sau đó cứ mỗi (giờ)<input type="number" name="sched_hours" min="1" max="168"></label>
+        <p class="note" id="schednote"></p>
+      </div>
+      <div>
+        <h3>Tệp</h3>
+        <p class="note" id="f-acc"></p>
+        <label class="col">Nạp account.csv mới (tiêu đề username,password)<input type="file" id="accfile" accept=".csv,text/csv,text/plain"></label>
+        <p class="note">Mật khẩu không bao giờ được gửi ngược ra trình duyệt hay ghi vào log. Chỉ nạp được khi đã Dừng tất cả.</p>
+        <p class="note" id="f-px"></p>
+        <div style="margin-top:14px"><button class="btn go" type="submit">Lưu cấu hình</button></div>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="filters">
+      <button class="chip on" data-f="all">Tất cả<b id="c-all">0</b></button>
+      <button class="chip" data-f="active">Đang chạy<b id="c-active">0</b></button>
+      <button class="chip" data-f="queued">Chờ<b id="c-queued">0</b></button>
+      <button class="chip" data-f="done">Xong<b id="c-done">0</b></button>
+      <button class="chip" data-f="problem">Có vấn đề<b id="c-problem">0</b></button>
+      <button class="chip" data-f="off">Dừng<b id="c-off">0</b></button>
+      <span id="bulk" hidden>
+        <span class="mute" id="selcount"></span>
+        <button class="btn sm" data-op="start">▶ Chạy</button>
+        <button class="btn sm" data-op="restart">↻ Chạy lại</button>
+        <button class="btn sm warn" data-op="stop">■ Dừng</button>
+      </span>
+      <input id="q" type="search" placeholder="Tìm tài khoản, nhân vật, map…" aria-label="Tìm">
+    </div>
+    <div class="tw">
+      <table>
+        <thead><tr>
+          <th><input type="checkbox" id="selall" aria-label="Chọn tất cả"></th>
+          <th>Luồng</th><th>Tài khoản</th><th>Trạng thái</th><th>Nhân vật</th><th>NV hôm nay</th>
+          <th>Mục tiêu</th><th>Map</th><th>HP</th><th>Yên</th><th title="Điểm hoạt động theo bảng Thông tin của server: nhân vật đang chơi, hoặc mọi nhân vật đã đọc hôm nay (rê chuột để xem tên)">Điểm HĐ</th><th>Sự kiện cuối</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="empty" id="empty" hidden></div>
+    <div class="more" id="more" hidden><button class="btn sm" id="b-more">Hiện thêm</button></div>
+  </section>
+
+  <section class="card">
+    <h2>Nhật ký điều khiển</h2>
+    <div class="msgs" id="msgs"></div>
+  </section>
+</main>
+
+<aside id="drawer" aria-label="Chi tiết tài khoản">
+  <header>
+    <h2 id="d-title"></h2><span class="pill" id="d-pill"><i></i><span></span></span>
+    <span style="margin-left:auto;display:flex;gap:6px">
+      <button class="btn sm" id="d-start">▶ Chạy</button>
+      <button class="btn sm" id="d-restart">↻ Chạy lại</button>
+      <button class="btn sm warn" id="d-stop">■ Dừng</button>
+      <button class="btn sm" id="d-close" aria-label="Đóng">✕</button>
+    </span>
+  </header>
+  <div class="dbody">
+    <div class="kv" id="d-kv"></div>
+    <table><thead><tr><th>#</th><th>Nhân vật</th><th>Cấp</th><th>Phái</th><th>NV hôm nay</th><th>Điểm HĐ</th><th>Hang còn</th><th>Tà thú còn</th><th>Tình trạng</th><th>Cập nhật</th></tr></thead><tbody id="d-chars"></tbody></table>
+    <p class="note">Số nhiệm vụ, điểm hoạt động, lượt hang và tà thú lấy từ bảng “Thông tin” của server (mục “Hoàn thành NV mỗi ngày” là số lượt <b>còn lại</b>, nên đang làm lần thứ 20 − số đó). Các số này chỉ để xem: bot vẫn nhận – làm – trả cho tới khi NPC báo hết. “≥” chỉ xuất hiện khi tắt việc đọc bảng này (<code>--no-view-info</code>).</p>
+  </div>
+  <div class="logbar">
+    <b>Log</b>
+    <label><input type="checkbox" id="l-status"> hiện dòng STATUS</label>
+    <label><input type="checkbox" id="l-follow" checked> tự cuộn</label>
+    <a class="btn sm" id="l-dl" style="margin-left:auto;text-decoration:none">Tải file</a>
+  </div>
+  <pre id="log"></pre>
+</aside>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const PH = {idle:"Chưa chạy",queued:"Chờ",connecting:"Đăng nhập",running:"Đang chạy",reconnecting:"Kết nối lại",done:"Xong",failed:"Lỗi",stopped:"Đã dừng"};
+const S = {acc:new Map(), rev:0, gen:-1, now:0, today:0, cfg:null, filter:"all", q:"", sel:new Set(), limit:300, open:null, cfgDirty:false, run:null};
+const fmt = n => Number(n).toLocaleString("vi-VN");
+function short(n){ n=Number(n); if(Math.abs(n)>=1e9) return (n/1e9).toFixed(2)+" tỷ"; if(Math.abs(n)>=1e6) return (n/1e6).toFixed(1)+" tr"; if(Math.abs(n)>=1e4) return Math.round(n/1e3)+" k"; return fmt(n); }
+function age(t){ if(!t) return "—"; let d=Math.max(0,S.now-t); if(d<60) return d+"s"; if(d<3600) return Math.floor(d/60)+"p"; if(d<86400) return Math.floor(d/3600)+"g"+String(Math.floor(d%3600/60)).padStart(2,"0"); return Math.floor(d/86400)+" ngày"; }
+function dur(d){ d=Math.max(0,Math.floor(d)); const h=Math.floor(d/3600), m=Math.floor(d%3600/60); return h? h+"g"+String(m).padStart(2,"0")+"p" : m+"p"+String(d%60).padStart(2,"0")+"s"; }
+function clock(t){ const d=new Date((t+7*3600)*1000); return String(d.getUTCHours()).padStart(2,"0")+":"+String(d.getUTCMinutes()).padStart(2,"0")+":"+String(d.getUTCSeconds()).padStart(2,"0"); }
+function dayClock(t){ const d=new Date((t+7*3600)*1000); return String(d.getUTCDate()).padStart(2,"0")+"/"+String(d.getUTCMonth()+1).padStart(2,"0")+" "+clock(t).slice(0,5); }
+let toastTimer;
+function toast(msg, err){ const t=$("toast"); t.textContent=msg; t.className=err?"err":""; t.style.display="block"; clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.style.display="none", err?7000:3500); }
+
+async function post(path, body, raw){
+  try{
+    const r = await fetch(path,{method:"POST",headers:{"X-NSO":"1","Content-Type":raw?"text/plain":"application/x-www-form-urlencoded"},body:raw?body:new URLSearchParams(body).toString()});
+    const j = await r.json();
+    toast(j.ok? j.msg : (j.error||"Lỗi"), !j.ok);
+    poll(true);
+    return j.ok;
+  }catch(e){ toast("Không gửi được lệnh: "+e, true); return false; }
+}
+
+// "problem": failed, or playing without any visible progress for 5 minutes, or many disconnects.
+function isProblem(a){ return a.ph==="failed" || (a.ph==="running" && a.prog && S.now-a.prog>300) || a.dc>=3; }
+function group(a){ if(a.ph==="running"||a.ph==="connecting"||a.ph==="reconnecting") return "active"; if(a.ph==="queued") return "queued"; if(a.ph==="done") return "done"; return "off"; }
+function charToday(c){ return c && c.day===S.today; }
+function countText(c){
+  if(!c) return "";
+  if(charToday(c) && c.dn) return "20/20";
+  if(charToday(c) && c.c>0) return (c.ex?"":"≥")+c.c+"/20";
+  return "?/20";
+}
+function dots(a){
+  if(!a.chars.length) return "";
+  return '<span class="dots">'+a.chars.map((c,k)=>{
+    let cls="", tip=c.n+" (cấp "+c.lv+")";
+    if(charToday(c)&&c.dn){cls="d";tip+=": xong 20/20";}
+    else if(k===a.cur && group(a)==="active"){cls="c";tip+=": đang chơi "+countText(c);}
+    else if(c.note && (!c.day || charToday(c) || c.lv<30) && !(charToday(c)&&c.c>0)){cls="x";tip+=": "+c.note;}
+    else if(charToday(c)&&c.c>0){cls="p";tip+=": dở "+countText(c);}
+    return '<i class="'+cls+'" title="'+esc(tip)+'"></i>';
+  }).join("")+"</span>";
+}
+
+function render(){
+  const all=[...S.acc.values()].sort((x,y)=>x.i-y.i);
+  const cnt={all:all.length,active:0,queued:0,done:0,off:0,problem:0};
+  let conn=0,stopped=0,failed=0,tasks=0,dc=0,charsDone=0,charsAll=0;
+  for(const a of all){
+    cnt[group(a)]++; if(isProblem(a)) cnt.problem++;
+    if(a.ph==="connecting"||a.ph==="reconnecting") conn++;
+    if(a.ph==="stopped") stopped++; if(a.ph==="failed") failed++;
+    tasks+=a.tr; dc+=a.dc; charsAll+=a.chars.length;
+    for(const c of a.chars) if(charToday(c)&&c.dn) charsDone++;
+  }
+  for(const k in cnt) $("c-"+k).textContent=cnt[k];
+  $("t-total").textContent=fmt(cnt.all); $("t-run").textContent=fmt(cnt.active); $("t-conn").textContent=conn? conn+" đang đăng nhập":"";
+  $("t-queue").textContent=fmt(cnt.queued); $("t-done").textContent=fmt(cnt.done);
+  $("t-bad").textContent=fmt(failed); $("t-stop").textContent=stopped? stopped+" đã dừng":"";
+  $("t-chars").textContent=fmt(charsDone); $("t-chars2").textContent=charsAll? "/ "+fmt(charsAll)+" đã biết":"";
+  $("t-tasks").textContent=fmt(tasks); $("t-dc").textContent=fmt(dc);
+  if(S.run){
+    $("t-wd").textContent="· "+S.run.watchdog_hits+" lần";
+    const el=S.run.active? S.now-S.run.started : 0;
+    $("t-rate").textContent= el>120 && tasks? (tasks/(el/3600)).toFixed(0)+"/giờ":"";
+  }
+  $("meter").style.width=cnt.all? (100*cnt.done/cnt.all).toFixed(1)+"%":"0";
+
+  const q=S.q.trim().toLowerCase();
+  let list=all.filter(a=> S.filter==="all" || (S.filter==="problem"? isProblem(a) : group(a)===S.filter));
+  if(q) list=list.filter(a=> a.u.toLowerCase().includes(q) || a.mapn.toLowerCase().includes(q) || a.st.toLowerCase().includes(q) || a.chars.some(c=>c.n.toLowerCase().includes(q)) || ("l"+a.lane)===q);
+  const shown=list.slice(0,S.limit);
+  const html=shown.map(a=>{
+    const act=group(a)==="active", c=a.cur>=0? a.chars[a.cur]:null;
+    const sel=S.sel.has(a.u);
+    let ch="—", nv="", goal="", map="—", hp="", yen="", actp="";
+    if(act && c){
+      ch=esc(c.n)+' <span class="mute num">c'+a.lv+'</span> <span class="dim num">'+(a.cur+1)+"/"+a.chars.length+"</span>";
+      const n=charToday(c)? (c.dn?20:c.c):0;
+      nv='<span class="num">'+countText(c)+'</span><div class="mini g"><div style="width:'+(n*5)+'%"></div></div>';
+      if(a.pm>0) goal='<span class="num">'+a.pc+"/"+a.pm+'</span> <span class="mute">'+esc(a.st.replace(/^đang /,""))+'</span><div class="mini"><div style="width:'+Math.min(100,100*a.pc/a.pm)+'%"></div></div>';
+      else goal='<span class="mute">'+esc(a.st||"—")+"</span>";
+      if(a.map>=0) map=esc(a.mapn)+' <span class="dim num">'+a.map+"</span>";
+      if(a.mhp>0) hp='<span class="num">'+a.hp+'</span><div class="mini '+(a.hp<=0?"r":"g")+'" style="width:56px"><div style="width:'+Math.max(0,Math.min(100,100*a.hp/a.mhp))+'%"></div></div>';
+      yen='<span class="num" title="yên '+fmt(a.yen)+" · xu "+fmt(a.xu)+" · lượng "+fmt(a.lg)+'">'+short(a.yen)+"</span>";
+      if(c.it) actp='<span class="num" title="hang còn '+c.cave+" · tà thú còn "+c.boss+'">'+c.act+"</span>";
+    } else if(a.chars.length){
+      const d=a.chars.filter(x=>charToday(x)&&x.dn).length;
+      ch='<span class="mute">'+a.chars.length+" nhân vật</span>";
+      nv='<span class="num mute">'+d+"/"+a.chars.length+" xong</span>";
+    }
+    if(!actp){
+      // Not playing right now: every character's points read today.
+      const known=a.chars.filter(x=>x.it&&charToday(x));
+      if(known.length) actp='<span class="num" title="'+esc(known.map(x=>x.n+": "+x.act+" (hang còn "+x.cave+", tà thú còn "+x.boss+")").join("\n"))+'">'+known.map(x=>x.act).join(" · ")+"</span>";
+    }
+    const stale= a.ph==="running" && a.prog && S.now-a.prog>300 ? ' <span style="color:var(--bad)" title="không có tiến triển">⚠ '+age(a.prog)+"</span>":"";
+    return '<tr data-u="'+esc(a.u)+'" class="'+(sel?"sel":"")+'">'
+      +'<td><input type="checkbox" class="ck" '+(sel?"checked":"")+' aria-label="Chọn '+esc(a.u)+'"></td>'
+      +'<td class="num"><span title="'+(a.px? "proxy "+esc(a.px):"mạng của máy")+'">L'+a.lane+'</span> <span class="dim">'+a.lp+"/"+a.ll+(a.px?" ⇄":"")+"</span></td>"
+      +"<td><b>"+esc(a.u)+"</b>"+dots(a)+"</td>"
+      +'<td><span class="pill p-'+a.ph+'"><i></i>'+PH[a.ph]+"</span>"+stale+(a.dc? ' <span class="dim num" title="số lần rớt mạng">↯'+a.dc+"</span>":"")+"</td>"
+      +"<td>"+ch+"</td><td>"+nv+"</td><td>"+goal+"</td><td>"+map+"</td><td>"+hp+"</td><td>"+yen+"</td><td>"+actp+"</td>"
+      +'<td class="ev"><div class="evt"><span class="dim num">'+age(a.evt)+"</span> "+esc(a.ev)+"</div></td></tr>";
+  }).join("");
+  $("rows").innerHTML=html;
+  $("empty").hidden=shown.length>0;
+  $("empty").textContent= all.length? "Không có tài khoản nào khớp bộ lọc." : "Chưa có tài khoản. Nạp account.csv trong phần Cấu hình.";
+  $("more").hidden=list.length<=S.limit;
+  $("b-more").textContent="Hiện thêm ("+(list.length-S.limit)+" tài khoản nữa)";
+  $("bulk").hidden=S.sel.size===0; $("selcount").textContent=S.sel.size+" đã chọn";
+  $("selall").checked= shown.length>0 && shown.every(a=>S.sel.has(a.u));
+  S.shown=shown;
+  if(S.open) renderDrawer();
+}
+
+function renderHead(j){
+  $("server").textContent="máy chủ "+j.server+" · pid "+j.pid;
+  $("h-ram").textContent=(j.proc.rss_kb/1024).toFixed(1)+" MB";
+  $("h-cpu").textContent=j.proc.cpu_pct.toFixed(1)+"%";
+  $("h-thr").textContent=j.proc.threads;
+  $("h-up").textContent=dur(j.proc.uptime);
+  $("h-now").textContent=clock(j.now);
+  const p=$("runpill"), r=j.run;
+  p.className="pill "+(r.active?"p-running":"p-idle");
+  p.lastElementChild.textContent= r.active? "Đang chạy · "+dur(j.now-r.started) : (r.ended? "Đã dừng "+age(r.ended)+" trước":"Chưa chạy");
+  let info=[];
+  if(r.active&&r.kind) info.push(r.kind+" từ "+dayClock(r.started));
+  info.push(j.lanes_alive+"/"+j.lanes+" luồng đang hoạt động");
+  if(j.cfg.next_run) info.push("chạy lại từ đầu lúc "+dayClock(j.cfg.next_run));
+  $("runinfo").textContent=info.join(" · ");
+  $("t-lanes").textContent=j.lanes? "· "+j.lanes+" luồng":"";
+  $("msgs").innerHTML=j.msgs.slice().reverse().map(m=>'<div><span class="dim">'+dayClock(m[0])+"</span> "+esc(m[1])+"</div>").join("")||'<span class="dim">Chưa có gì.</span>';
+  $("f-acc").textContent="account.csv: "+j.files.accounts+" — "+j.total+" tài khoản";
+  $("f-px").textContent="Proxy: "+j.files.proxy+" (mỗi dòng host:port:user:password; sửa file rồi bấm Kiểm tra proxy)";
+  $("pxnote").textContent=j.proxy_note;
+  $("pxlist").innerHTML=j.proxies.map(p=>'<div class="px"><span style="color:var(--'+(p.ok?"ok":"bad")+')">'+(p.ok?"●":"✕")+"</span> "+esc(p.label)+' <span class="dim">'+(p.ok? p.lanes+" luồng": esc(p.err))+"</span></div>").join("")
+    + (j.proxies.length&&j.cfg.proxy_use_local? '<div class="px"><span style="color:var(--ok)">●</span> mạng của máy <span class="dim">'+j.lanes_local+" luồng</span></div>":"");
+  $("schednote").textContent= j.cfg.sched_enabled? "Lần chạy lại kế tiếp: "+(j.cfg.next_run? dayClock(j.cfg.next_run):"—") : "Đang tắt. Khi bật, đến giờ sẽ dừng mọi thứ và chạy lại toàn bộ từ đầu.";
+  if(!S.cfgDirty) fillCfg(j.cfg);
+}
+function fillCfg(c){
+  const f=$("cfgform");
+  for(const el of f.elements){ if(!el.name) continue; if(el.type==="checkbox") el.checked=!!c[el.name]; else el.value=c[el.name]; }
+}
+
+let polling=false, pollTimer;
+async function poll(now){
+  if(polling) return; polling=true; clearTimeout(pollTimer);
+  try{
+    const r=await fetch("/api/state?since="+S.rev); const j=await r.json();
+    $("offline").style.display="none";
+    if(j.gen!==S.gen){
+      // The account list was rebuilt: drop our copy and take everything.
+      S.gen=j.gen; S.acc.clear(); S.sel.clear();
+      if(S.rev!==0){ S.rev=0; polling=false; return poll(true); }
+    }
+    S.now=j.now; S.today=j.today; S.cfg=j.cfg; S.run=j.run;
+    for(const a of j.accounts) S.acc.set(a.i,a);
+    S.rev=j.rev;
+    renderHead(j); render();
+    if(!S.booted){ S.booted=true; const m=/^#u=(.+)$/.exec(location.hash); if(m) openDrawer(decodeURIComponent(m[1])); if(location.hash==="#cfg") $("cfgcard").hidden=false; }
+  }catch(e){ $("offline").style.display="block"; }
+  polling=false;
+  pollTimer=setTimeout(poll, S.acc.size>1500? 4000:2000);
+}
+
+// ---- drawer ----
+const L={u:null,next:null,timer:null,busy:false};
+function openDrawer(u){ S.open=u; history.replaceState(null,"","#u="+encodeURIComponent(u)); $("drawer").classList.add("open"); $("log").textContent=""; L.u=u; L.next=null; $("l-dl").href="/api/log/download?u="+encodeURIComponent(u); renderDrawer(); pullLog(); }
+function closeDrawer(){ S.open=null; history.replaceState(null,"",location.pathname); L.u=null; clearTimeout(L.timer); $("drawer").classList.remove("open"); }
+function renderDrawer(){
+  const a=[...S.acc.values()].find(x=>x.u===S.open); if(!a) return;
+  $("d-title").textContent=a.u;
+  const p=$("d-pill"); p.className="pill p-"+a.ph; p.lastElementChild.textContent=PH[a.ph];
+  const act=group(a)==="active";
+  const kv=[["Luồng","L"+a.lane+" · tài khoản "+a.lp+"/"+a.ll],["Đường mạng",a.px||"mạng của máy"],
+    ["Bắt đầu",a.t0? dayClock(a.t0):"—"],["Kết thúc",a.t1? dayClock(a.t1):"—"],
+    ["Nhiệm vụ lượt này",a.tr],["Rớt mạng",a.dc]];
+  if(act){ kv.push(["Map",a.map>=0? a.mapn+" ("+a.map+")":"—"],["Việc đang làm",a.st||"—"],["HP",a.mhp? a.hp+"/"+a.mhp:"—"],
+    ["Yên",fmt(a.yen)],["Xu",fmt(a.xu)],["Lượng",fmt(a.lg)],["Tiến triển gần nhất",age(a.prog)+" trước"]); }
+  $("d-kv").innerHTML=kv.map(k=>"<div><span>"+k[0]+"</span><b>"+esc(k[1])+"</b></div>").join("");
+  $("d-chars").innerHTML=a.chars.map((c,k)=>{
+    let st="Chưa chạy hôm nay";
+    if(charToday(c)&&c.dn) st='<span style="color:var(--ok)">Xong 20/20</span>';
+    else if(k===a.cur&&act) st='<span style="color:var(--run)">Đang chơi</span>';
+    else if(charToday(c)&&c.c>0) st='<span style="color:var(--wait)">Làm dở</span>';
+    if(c.note && !(k===a.cur&&act)) st+=' <span class="mute">· '+esc(c.note)+"</span>";
+    return "<tr><td class='num'>"+(k+1)+"</td><td><b>"+esc(c.n)+"</b></td><td class='num'>"+c.lv+"</td><td>"+esc(c.ph)+"</td><td class='num'>"+countText(c)+"</td><td class='num'>"+(c.it? c.act:"—")+"</td><td class='num'>"+(c.it&&charToday(c)? c.cave:"—")+"</td><td class='num'>"+(c.it&&charToday(c)? c.boss:"—")+"</td><td style='white-space:normal'>"+st+"</td><td class='num mute'>"+(c.up? age(c.up)+" trước":"—")+"</td></tr>";
+  }).join("") || '<tr><td colspan="10" class="mute">Chưa đăng nhập lần nào nên chưa biết danh sách nhân vật.</td></tr>';
+}
+function logClass(l){
+  if(l.startsWith("=====")) return "h";
+  if(/STATUS:/.test(l)) return "s";
+  if(/lỗi|thất bại|SOCKET CLOSED|Disconnected|WATCHDOG|mất kết nối|captcha/i.test(l)) return "r";
+  if(/đã cấp nhiệm vụ mới|hoàn tất|đã vào hang|lưu tọa độ xong|khôi phục bộ đếm|lần nhận nhiệm vụ thứ/.test(l)) return "g";
+  if(/RUST |bỏ qua|chuyển nhân vật|hết nhiệm vụ|Hôm nay con đã làm hết/.test(l)) return "w";
+  return "";
+}
+async function pullLog(){
+  if(!L.u||L.busy) return; L.busy=true; const u=L.u;
+  try{
+    const r=await fetch("/api/log?u="+encodeURIComponent(u)+(L.next===null?"":"&from="+L.next)); const j=await r.json();
+    if(u===L.u && j.text!==undefined){
+      const box=$("log"), stick=$("l-follow").checked, showS=$("l-status").checked;
+      if(j.text){
+        const frag=document.createDocumentFragment();
+        for(const line of j.text.split("\n")){ if(!line) continue; const c=logClass(line); if(c==="s"&&!showS) continue; const s=document.createElement("span"); if(c) s.className=c; s.textContent=line+"\n"; frag.appendChild(s); }
+        box.appendChild(frag);
+        while(box.childNodes.length>4000) box.removeChild(box.firstChild);
+        if(stick) box.scrollTop=box.scrollHeight;
+      }
+      L.next=j.next;
+    }
+  }catch(e){}
+  L.busy=false;
+  if(L.u) L.timer=setTimeout(pullLog,2000);
+}
+
+// ---- events ----
+$("b-start").onclick=()=>post("/api/start",{fresh:"0"});
+$("b-fresh").onclick=()=>{ if(confirm("Dừng mọi thứ, xoá đánh dấu đã xong và chạy lại TOÀN BỘ tài khoản từ đầu?")) post("/api/start",{fresh:"1"}); };
+$("b-stop").onclick=()=>{ if(confirm("Dừng tất cả tài khoản đang chạy và đang chờ?")) post("/api/stop",{}); };
+$("b-cfg").onclick=()=>{ $("cfgcard").hidden=!$("cfgcard").hidden; };
+$("b-px").onclick=()=>post("/api/proxy-check",{});
+$("cfgform").oninput=()=>{ S.cfgDirty=true; $("cfgdirty").textContent="· có thay đổi chưa lưu"; };
+$("cfgform").onsubmit=async e=>{
+  e.preventDefault(); const body={};
+  for(const el of e.target.elements){ if(!el.name) continue; body[el.name]= el.type==="checkbox"? (el.checked?"1":"0") : el.value; }
+  if(await post("/api/config",body)){ S.cfgDirty=false; $("cfgdirty").textContent=""; }
+};
+$("accfile").onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  if(f.size>4*1024*1024){ toast("File quá lớn (tối đa 4 MB)",true); return; }
+  if(confirm("Thay account.csv bằng “"+f.name+"”? File cũ được giữ lại trong thư mục run.")) await post("/api/accounts", await f.text(), true);
+  e.target.value="";
+};
+document.querySelectorAll(".chip").forEach(c=>c.onclick=()=>{ document.querySelectorAll(".chip").forEach(x=>x.classList.remove("on")); c.classList.add("on"); S.filter=c.dataset.f; S.limit=300; render(); });
+$("q").oninput=e=>{ S.q=e.target.value; S.limit=300; render(); };
+$("b-more").onclick=()=>{ S.limit+=500; render(); };
+$("selall").onchange=e=>{ for(const a of S.shown||[]) e.target.checked? S.sel.add(a.u) : S.sel.delete(a.u); render(); };
+$("rows").onclick=e=>{
+  const tr=e.target.closest("tr"); if(!tr) return; const u=tr.dataset.u;
+  if(e.target.classList.contains("ck")){ e.target.checked? S.sel.add(u):S.sel.delete(u); render(); return; }
+  if(e.target.closest("td")===tr.firstElementChild) return;
+  openDrawer(u);
+};
+$("bulk").onclick=e=>{ const op=e.target.dataset.op; if(!op) return; const u=[...S.sel].join(","); if(op!=="start" && !confirm((op==="stop"?"Dừng ":"Chạy lại ")+S.sel.size+" tài khoản đã chọn?")) return; post("/api/account",{u,op}).then(()=>{ S.sel.clear(); render(); }); };
+$("d-close").onclick=closeDrawer;
+$("d-start").onclick=()=>post("/api/account",{u:S.open,op:"start"});
+$("d-restart").onclick=()=>{ if(confirm("Đăng nhập lại tài khoản "+S.open+"?")) post("/api/account",{u:S.open,op:"restart"}); };
+$("d-stop").onclick=()=>{ if(confirm("Dừng tài khoản "+S.open+"?")) post("/api/account",{u:S.open,op:"stop"}); };
+$("l-status").onchange=()=>{ $("log").textContent=""; L.next=null; clearTimeout(L.timer); pullLog(); };
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&S.open) closeDrawer(); });
+poll();
+</script>
+</body>
+</html>
