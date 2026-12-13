@@ -464,7 +464,13 @@ $("b-start").onclick=()=>post("/api/start",{fresh:"0"});
 $("b-fresh").onclick=()=>{ if(confirm("Dừng mọi thứ, xoá đánh dấu đã xong và chạy lại TOÀN BỘ tài khoản từ đầu?")) post("/api/start",{fresh:"1"}); };
 $("b-stop").onclick=()=>{ if(confirm("Dừng tất cả tài khoản đang chạy và đang chờ?")) post("/api/stop",{}); };
 $("b-cfg").onclick=()=>{ $("cfgcard").hidden=!$("cfgcard").hidden; };
-$("b-px").onclick=()=>post("/api/proxy-check",{});
+$("b-px").onclick=async()=>{
+  // The check uses the SAVED config: save unsaved ticks (use_proxy...) first.
+  if(S.cfgDirty){ const f=$("cfgform"), body={};
+    for(const el of f.elements){ if(!el.name) continue; body[el.name]= el.type==="checkbox"? (el.checked?"1":"0") : el.value; }
+    if(!await post("/api/config",body)) return; S.cfgDirty=false; $("cfgdirty").textContent=""; }
+  post("/api/proxy-check",{});
+};
 $("cfgform").oninput=()=>{ S.cfgDirty=true; $("cfgdirty").textContent="· có thay đổi chưa lưu"; };
 $("cfgform").onsubmit=async e=>{
   e.preventDefault(); const body={};

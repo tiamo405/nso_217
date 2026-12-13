@@ -558,6 +558,14 @@ async fn route(h: &Handle, ws: &std::rc::Rc<std::cell::RefCell<WebState>>, req: 
             if layout_changed {
                 // Show the new split right away; proxies are probed at the next start.
                 let valid: Vec<usize> = if c.cfg.use_proxy { c.proxies.iter().enumerate().filter(|(_, p)| p.ok).map(|(i, _)| i).collect() } else { Vec::new() };
+                // Don't leave a stale "Proxy: tắt" on screen after ticking the box.
+                c.proxy_note = if !c.cfg.use_proxy {
+                    "Proxy: tắt, mọi luồng chạy mạng của máy".into()
+                } else if valid.is_empty() {
+                    "Proxy: đã bật, chưa kiểm tra → bấm \"Kiểm tra proxy & chia lại\" (hoặc Chạy) để thử proxy và chia luồng".into()
+                } else {
+                    c.proxy_note.clone()
+                };
                 if !c.accounts.is_empty() {
                     c.layout(&valid);
                 }
