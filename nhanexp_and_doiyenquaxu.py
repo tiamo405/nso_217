@@ -75,6 +75,8 @@ FREE_EXP_OPTION_ID = 0
 MIN_CHARACTER_LEVEL = 20
 VILLAGE_MAPS = {10, 17, 22, 32, 38, 43, 48}
 VILLAGE_MENU_IDS = {10: 1, 17: 2, 22: 3, 32: 4, 38: 5, 43: 6, 48: 7}
+# Giữa 3 trường: TileMap.fieldAK mã hóa NPC 8, menu theo trường đích.
+SCHOOL_MENU_IDS = {1: 0, 27: 1, 72: 2}
 # Okanechan có thể có ở làng hoặc trường tùy phiên bản/server. Ưu tiên
 # kiểm tra map hiện tại, sau đó lần lượt tìm ở các map làng/trường.
 OKANECHAN_SEARCH_MAPS = (22, 10, 17, 32, 38, 43, 48, 1, 27, 72)
@@ -379,15 +381,20 @@ class OfflineExpClient(NSOActivityClient):
             # waypoint. Java mã hóa thành GameScr.fieldAB(7, villageMenu, 0):
             # giao dịch NPC ID 7 và chọn làng đích (Tone = menu 3).
             if current in VILLAGE_MAPS and next_map in VILLAGE_MAPS:
-                npc = self.map_state.find_npc(7)
-                menu_id = VILLAGE_MENU_IDS.get(next_map)
+                npc_id, menu_id = 7, VILLAGE_MENU_IDS.get(next_map)
+            elif current in SCHOOL_MENU_IDS and next_map in SCHOOL_MENU_IDS:
+                npc_id, menu_id = 8, SCHOOL_MENU_IDS[next_map]
+            else:
+                npc_id = None
+            if npc_id is not None:
+                npc = self.map_state.find_npc(npc_id)
                 if npc is None or menu_id is None:
                     log(f"    ❌ Không tìm thấy NPC chuyển làng cho {current} → {next_map}")
                     return False
-                log(f"    🗺️ Làng {current} → {next_map} qua NPC 7, menu {menu_id}")
+                log(f"    🗺️ Làng/trường {current} → {next_map} qua NPC {npc_id}, menu {menu_id}")
                 self.move_character(npc.x, self.map_state.char_y)
                 time.sleep(0.5)
-                self._choose_npc_menu(7, menu_id)
+                self._choose_npc_menu(npc_id, menu_id)
                 if not self._wait_for_map_change(current):
                     log(f"    ❌ Timeout chuyển làng {current} → {next_map}")
                     return False

@@ -110,6 +110,8 @@ class DropItemClient(_INVENTORY_MODULE.NSOClient):
     _parse_map = staticmethod(OfflineExpClient._parse_map)
     move_character = OfflineExpClient.move_character
     _request_change_map = OfflineExpClient._request_change_map
+    _choose_npc_menu = OfflineExpClient._choose_npc_menu
+    CMD_MENU = OfflineExpClient.CMD_MENU
     _wait_for_map_change = OfflineExpClient._wait_for_map_change
     move_to_map = OfflineExpClient.move_to_map
     drain = OfflineExpClient.drain
