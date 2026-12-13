@@ -111,13 +111,34 @@ Bot Java không gửi gói này. Muốn giữ đúng từng gói như Java thì 
 quay về cách cũ (bắt đầu từ số đã lưu của lần chạy trước, hiển thị `≥` khi chỉ biết mức tối thiểu,
 `?/20` khi chưa biết gì).
 
+## Điểm danh và gift code (tuỳ chọn, mặc định tắt)
+
+Bật trên web (**Cấu hình → Trước khi làm nhiệm vụ**) hoặc bằng cờ `--checkin`, `--gift-code CODE`. Mỗi
+lần một nhân vật vào game, trước khi làm nhiệm vụ:
+
+1. **Điểm danh** (mọi nhân vật): mở Hoạt Động (cmd -46), tìm mục "Hàng ngày" kiểu Điểm Danh, nhận mọi ngày
+   server cho nhận, đọc lại lịch để xác minh. Ngày đã điểm danh lưu ở cột `checkin_day` của
+   `nvhn-state.tsv`, nên trong cùng một ngày (GMT+7) đăng nhập lại / chạy lại từ đầu không gửi gì thêm.
+2. **Gift code** (một lần mỗi tài khoản, trên nhân vật cấp cao nhất): về Làng Tone → Okanechan → "Mã quà
+   tặng" → gửi mã → mở hộp thư (cmd -40) → nhận các thư giftcode về hành trang. Thư không xoá.
+   Hành trang không đủ ô cho số vật phẩm trong thư (hoặc server báo đầy) thì **không nhận**: tài khoản bị
+   gắn ⚠ trên web (lọc "Có vấn đề"), thư vẫn nằm trong hộp thư; ngày hôm sau mới thử lấy thư lại.
+   Trạng thái lưu ở `run/<username>/giftcode.tsv` (`used` = đã nhập mã, chưa lấy thư; `done`; `bagfull`;
+   `failed`). Đổi sang mã khác thì chạy lại từ đầu cho mã mới. Muốn thử lại ngay: xoá file đó.
+
+Thử riêng hai bước này, không làm nhiệm vụ: `run-once.sh --only <user> --checkin --stop-after extras`.
+
+Cả hai không có trong bot Java: gói -46/-40 lấy từ client mobile 4.1.1 qua các script Python
+(`hoatdong.py`, `mail_client.py`, `nhangiftcode.py`), log bắt đầu bằng `RUST ĐIỂM DANH` / `RUST GIFTCODE`.
+
 ## Thư mục `run/`
 
 | Đường dẫn | Nội dung |
 |---|---|
 | `<username>/stdout.log` | Log của tài khoản, cùng định dạng dòng với worker Java |
 | `<username>/worker.done` | Tài khoản đã chạy hết nhân vật |
-| `<username>/nvhn-state.tsv` | Nhân vật và bộ đếm nhiệm vụ theo ngày |
+| `<username>/nvhn-state.tsv` | Nhân vật và bộ đếm nhiệm vụ theo ngày, ngày đã điểm danh |
+| `<username>/giftcode.tsv` | Trạng thái gift code của tài khoản |
 | `<username>/random` | Mã thiết bị 12 chữ số của tài khoản |
 | `worker.done` | Mọi tài khoản trong `account.csv` đã xong |
 | `controller.log` | Nhật ký điều khiển (bắt đầu, dừng, proxy, watchdog) |

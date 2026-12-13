@@ -81,6 +81,8 @@ pub struct CharStat {
     pub boss_left: i32,
     pub cave_left: i32,
     pub info_at: i64,
+    /// Game day the daily check-in ("Điểm Danh") was last found done; 0 = never.
+    pub checkin_day: i64,
 }
 
 pub struct AcctStat {
@@ -116,6 +118,10 @@ pub struct AcctStat {
     pub disconnects: u32,
     /// Last time the character visibly got anywhere (task count, kills, map, state).
     pub progress_at: i64,
+    /// Gift code step: `code: trạng thái` (empty = never run), and a warning the
+    /// operator must act on (full bag, failed code…).
+    pub gift: String,
+    pub warn: String,
     /// Bumped on every change, so the dashboard only fetches what moved.
     pub rev: u64,
 }
@@ -156,6 +162,8 @@ pub fn new_stat(username: &str) -> Stat {
         tasks_run: 0,
         disconnects: 0,
         progress_at: 0,
+        gift: String::new(),
+        warn: String::new(),
         rev: next_rev(),
     }))
 }
@@ -180,10 +188,10 @@ fn clean(s: &str) -> String {
 }
 
 pub fn encode_chars(chars: &[CharStat]) -> String {
-    let mut out = String::from("# name\tlevel\tphai\tday\tcount\texact\tdone\tsig\tupdated\tnote\tactivity\tdaily_left\tboss_left\tcave_left\tinfo_at\n");
+    let mut out = String::from("# name\tlevel\tphai\tday\tcount\texact\tdone\tsig\tupdated\tnote\tactivity\tdaily_left\tboss_left\tcave_left\tinfo_at\tcheckin_day\n");
     for c in chars {
         out.push_str(&format!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             clean(&c.name),
             c.level,
             clean(&c.phai),
@@ -198,7 +206,8 @@ pub fn encode_chars(chars: &[CharStat]) -> String {
             c.daily_left,
             c.boss_left,
             c.cave_left,
-            c.info_at
+            c.info_at,
+            c.checkin_day
         ));
     }
     out
@@ -231,9 +240,65 @@ pub fn decode_chars(content: &str) -> Vec<CharStat> {
             boss_left: f.get(12).and_then(|v| v.parse().ok()).unwrap_or(0),
             cave_left: f.get(13).and_then(|v| v.parse().ok()).unwrap_or(0),
             info_at: f.get(14).and_then(|v| v.parse().ok()).unwrap_or(0),
+            checkin_day: f.get(15).and_then(|v| v.parse().ok()).unwrap_or(0),
         });
     }
     out
+}
+
+/// Gift code progress of one account, saved in `<run-dir>/<username>/giftcode.tsv`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GiftState {
+    pub code: String,
+    /// `used` (code accepted, mail not claimed yet), `done`, `bagfull`, `failed`.
+    pub status: String,
+    /// Game day of the last attempt.
+    pub day: i64,
+    pub msg: String,
+}
+
+impl GiftState {
+    /// Web text: `(gift, warn)`.
+    pub fn web(&self) -> (String, String) {
+        if self.code.is_empty() {
+            return (String::new(), String::new());
+        }
+        let label = match self.status.as_str() {
+            "done" => "đã nhận",
+            "used" => "đã nhập mã, chưa lấy thư",
+            "bagfull" => "rương đầy, thư còn trong hộp thư",
+            "failed" => "lỗi",
+            other => other,
+        };
+        let gift = format!("{}: {}", self.code, label);
+        let warn = match self.status.as_str() {
+            "bagfull" => format!("Giftcode {}: hành trang đầy, chưa lấy được quà trong thư. Dọn hành trang rồi chạy lại.", self.code),
+            "failed" => format!("Giftcode {}: {}", self.code, self.msg),
+            _ => String::new(),
+        };
+        (gift, warn)
+    }
+}
+
+pub fn load_gift(dir: &Path) -> GiftState {
+    let Ok(c) = std::fs::read_to_string(dir.join("giftcode.tsv")) else { return GiftState::default() };
+    let Some(line) = c.lines().find(|l| !l.starts_with('#') && !l.trim().is_empty()) else { return GiftState::default() };
+    let f: Vec<&str> = line.split('\t').collect();
+    GiftState {
+        code: f.first().unwrap_or(&"").to_string(),
+        status: f.get(1).unwrap_or(&"").to_string(),
+        day: f.get(2).and_then(|v| v.parse().ok()).unwrap_or(0),
+        msg: f.get(3).unwrap_or(&"").to_string(),
+    }
+}
+
+pub fn save_gift(dir: &Path, g: &GiftState) {
+    let body = format!("# code\tstatus\tday\tmsg\n{}\t{}\t{}\t{}\n", clean(&g.code), clean(&g.status), g.day, clean(&g.msg));
+    let _ = std::fs::create_dir_all(dir);
+    let tmp = dir.join("giftcode.tsv.tmp");
+    if std::fs::write(&tmp, body).is_ok() {
+        let _ = std::fs::rename(&tmp, dir.join("giftcode.tsv"));
+    }
 }
 
 pub fn load_chars(dir: &Path) -> Vec<CharStat> {
@@ -300,6 +365,7 @@ mod tests {
                 boss_left: 2,
                 cave_left: 1,
                 info_at: 1_797_000_001,
+                checkin_day: 20800,
             },
             CharStat { name: "bb".into(), level: 20, phai: "Ninja đao".into(), note: "level=20 < 30,\tbỏ qua".into(), ..Default::default() },
         ];

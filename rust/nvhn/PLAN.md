@@ -164,6 +164,21 @@ version `2.1.7`, chuỗi `random` 12 chữ số, `VALID_CLIENT_KEY`.
   đọc trạng thái trực tiếp từ bộ nhớ thay vì phân tích log. Lịch "chạy lại từ đầu mỗi N giờ" theo cách tính của
   `web_control/scheduler.py`.
 
+## 5b. Điểm danh / gift code (`extras.rs`, cố ý khác Java)
+
+Bot Java không có hai bước này. Chỉ chạy khi bật `--checkin` / `--gift-code` (web: Cấu hình).
+
+| Gói gửi | Rust | Nguồn |
+|---|---|---|
+| -46: byte action, int… (0 danh mục, 1 chi tiết subId, 3 nhận điểm danh activityId, day) | `svc::activity` | `hoatdong.py` (client mobile 4.1.1) |
+| -40: byte action, int mailId (0 danh sách, 1 đọc, 3 nhận quà) | `svc::mail` | `mail_client.py` (client mobile 4.1.1) |
+| 40 openMenu(24), 29 menu(0, 24, idx, 0) | `svc::open_menu`, `svc::menu` | Service.java:469, 483 |
+| 92 short id, UTF mã | `svc::text_box_id` | Service.java:514 `textBoxId` |
+
+Gói nhận: -46 action 0/1/3, -40 action 0/1/3, 92 (UTF prompt + short id, Controller.java:2421) và chữ của
+-24/-26, chỉ được giữ lại trong lúc `Game::capture` bật. Bản Rust đăng nhập như client Java (2.1.7), còn
+-46/-40 vốn là gói của client mobile: nếu server không trả lời thì bước đó chỉ ghi log rồi bỏ qua.
+
 ## 6. Mốc
 
 1. Kết nối + đăng nhập + `AUTO ROSTER` (so với `examples.py`).

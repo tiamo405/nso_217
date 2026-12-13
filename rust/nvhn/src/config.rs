@@ -98,6 +98,8 @@ pub enum StopAfter {
     Game,
     Probe,
     Prepare,
+    /// Run the check-in / gift code steps, then stop (no tasks).
+    Extras,
     /// Stop once this many tasks were granted by the server in this run.
     Tasks(u32),
 }
@@ -115,6 +117,11 @@ pub struct Opts {
     pub delete_items: bool,
     /// Buy the Noel hat when missing (irreversible).
     pub buy_hat: bool,
+    /// Before the daily tasks: claim today's "Điểm Danh" reward (not in Java, see `extras.rs`).
+    pub checkin: bool,
+    /// Before the daily tasks: enter this gift code once per account at Okanechan and
+    /// take the gift mail into the bag (empty = off; not in Java, see `extras.rs`).
+    pub gift_code: String,
     pub stop_after: StopAfter,
     pub request_mob_tpl: bool,
     pub echo: bool,
@@ -166,7 +173,10 @@ nso-nvhn web [tùy chọn]      mở web điều khiển (mặc định http://1
   --host H, --port P    (web) địa chỉ nghe, mặc định 127.0.0.1:8090
   --no-delete           không xóa đồ theo delllllllllll.txt
   --no-hat              không mua Mũ Noel
-  --stop-after X        roster | game | probe | prepare | tasks:N
+  --checkin             trước khi làm NV: nhận quà Điểm Danh hằng ngày (mỗi nhân vật, mỗi ngày 1 lần)
+  --gift-code CODE      trước khi làm NV: nhập mã quà tặng ở Okanechan (1 lần mỗi tài khoản, nhân vật
+                        level cao nhất) rồi lấy quà trong thư về hành trang; hành trang đầy thì chỉ cảnh báo
+  --stop-after X        roster | game | probe | prepare | extras | tasks:N
   --no-mob-tpl          không gửi requestModTemplate như client Java
   --no-reroute          cổng bị server từ chối thì cứ thử lại mãi như client Java (mặc định: tìm đường khác)
   --auto-mp N           dùng bình MP khi MP < N% (cài đặt Dùng MP khi còn dưới của Java; mặc định tắt như worker Java)
@@ -176,6 +186,15 @@ nso-nvhn web [tùy chọn]      mở web điều khiển (mặc định http://1
   --kill-after U:SEC    (test) đóng socket của account U sau SEC giây trong game
   --run-dir DIR         mặc định <root>/rust/nvhn/run
 ";
+
+/// A gift code as typed on the web or the command line: trimmed, one word, short.
+pub fn clean_gift_code(v: &str) -> Result<String, String> {
+    let v = v.trim();
+    if v.chars().count() > 40 || v.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("Mã quà tặng không được có khoảng trắng và tối đa 40 ký tự".into());
+    }
+    Ok(v.to_string())
+}
 
 impl Opts {
     pub fn parse(args: &[String]) -> Result<Opts, String> {
@@ -190,6 +209,8 @@ impl Opts {
             max_concurrent: 0,
             delete_items: true,
             buy_hat: true,
+            checkin: false,
+            gift_code: String::new(),
             stop_after: StopAfter::Never,
             request_mob_tpl: true,
             echo: false,
@@ -241,6 +262,8 @@ impl Opts {
                 "--max-concurrent" => o.max_concurrent = val(&mut i)?.parse().map_err(|_| "--max-concurrent không hợp lệ")?,
                 "--no-delete" => o.delete_items = false,
                 "--no-hat" => o.buy_hat = false,
+                "--checkin" => o.checkin = true,
+                "--gift-code" => o.gift_code = clean_gift_code(&val(&mut i)?)?,
                 "--no-mob-tpl" => o.request_mob_tpl = false,
                 "--echo" => o.echo = true,
                 "--stop-on-nomp" => o.stop_on_nomp = true,
@@ -260,6 +283,7 @@ impl Opts {
                         "game" => StopAfter::Game,
                         "probe" => StopAfter::Probe,
                         "prepare" => StopAfter::Prepare,
+                        "extras" => StopAfter::Extras,
                         s if s.starts_with("tasks:") => {
                             StopAfter::Tasks(s[6..].parse().map_err(|_| "--stop-after tasks:N không hợp lệ")?)
                         }

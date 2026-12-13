@@ -188,6 +188,35 @@ pub fn up_skill(o: &mut Out, tpl_id: i32, n: i32) {
     o.sub(-30, -108).short(tpl_id).byte(n).end();
 }
 
+/// `textBoxId(id, text)` (514): the answer to a server text box (cmd 92), e.g.
+/// Okanechan's "Mã quà tặng" input.
+pub fn text_box_id(o: &mut Out, id: i32, text: &str) {
+    o.begin(92).short(id).utf(text).end();
+}
+
+// --- Not in the Java client: packets of the mobile 4.1.1 client, taken from the
+// Python tools that already use them on the real server (`hoatdong.py`,
+// `mail_client.py`). Only sent when the daily check-in / gift code options are on.
+
+/// Activity panel (cmd -46): byte action, then int arguments
+/// (0 = categories, 1 = detail(subId), 3 = claim attendance(activityId, day)).
+pub fn activity(o: &mut Out, action: i32, args: &[i32]) {
+    o.begin(-46).byte(action);
+    for a in args {
+        o.int(*a);
+    }
+    o.end();
+}
+
+/// Mail (cmd -40): byte action (0 list, 1 read, 2 delete, 3 claim attachments), int mailId.
+pub fn mail(o: &mut Out, action: i32, mail_id: Option<i32>) {
+    o.begin(-40).byte(action);
+    if let Some(id) = mail_id {
+        o.int(id);
+    }
+    o.end();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

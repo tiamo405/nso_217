@@ -351,6 +351,11 @@ impl Client {
             self.log_inventory();
             return Err(Stop::Finished);
         }
+        // Not in Java: optional daily check-in / gift code before the tasks (extras.rs).
+        self.extras().await?;
+        if self.sh.opts.stop_after == StopAfter::Extras {
+            return Err(Stop::Finished);
+        }
         if self.g.level < 30 {
             lg!(self.log, "AUTO NVHN: nhân vật {} level={} < 30, bỏ qua", name, self.g.level);
             self.stat_note(&format!("level {} < 30, bỏ qua", self.g.level));
@@ -1210,7 +1215,7 @@ impl Client {
     }
 
     /// Why the current character was left.
-    fn stat_note(&mut self, note: &str) {
+    pub(crate) fn stat_note(&mut self, note: &str) {
         let dir = self.log.dir.clone();
         let note: String = note.chars().take(160).collect();
         self.stat_edit(|st| {

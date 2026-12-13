@@ -5,6 +5,7 @@ mod config;
 mod data;
 #[cfg(test)]
 mod e2e;
+mod extras;
 mod fake;
 mod flow;
 mod game;

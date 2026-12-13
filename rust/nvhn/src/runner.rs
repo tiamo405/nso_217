@@ -31,6 +31,10 @@ pub struct RunCfg {
     pub stagger_ms: u64,
     pub delete_items: bool,
     pub buy_hat: bool,
+    /// Daily check-in; gift code step (`gift`) with its code.
+    pub checkin: bool,
+    pub gift: bool,
+    pub gift_code: String,
     pub use_proxy: bool,
     pub proxy_use_local: bool,
     pub watchdog_secs: u64,
@@ -50,6 +54,9 @@ impl RunCfg {
             stagger_ms: o.stagger_ms,
             delete_items: o.delete_items,
             buy_hat: o.buy_hat,
+            checkin: o.checkin,
+            gift: !o.gift_code.is_empty(),
+            gift_code: if o.gift_code.is_empty() { "tanthu".to_string() } else { o.gift_code.clone() },
             use_proxy: o.use_proxy,
             proxy_use_local: o.proxy_use_local,
             watchdog_secs: o.watchdog_secs,
@@ -63,11 +70,14 @@ impl RunCfg {
 
     pub fn encode(&self) -> String {
         format!(
-            "workers={}\nstagger_ms={}\ndelete_items={}\nbuy_hat={}\nuse_proxy={}\nproxy_use_local={}\nwatchdog_secs={}\nsched_enabled={}\nsched_start={}\nsched_hours={}\nsched_last={}\ndesired={}\n",
+            "workers={}\nstagger_ms={}\ndelete_items={}\nbuy_hat={}\ncheckin={}\ngift={}\ngift_code={}\nuse_proxy={}\nproxy_use_local={}\nwatchdog_secs={}\nsched_enabled={}\nsched_start={}\nsched_hours={}\nsched_last={}\ndesired={}\n",
             self.workers,
             self.stagger_ms,
             self.delete_items,
             self.buy_hat,
+            self.checkin,
+            self.gift,
+            self.gift_code,
             self.use_proxy,
             self.proxy_use_local,
             self.watchdog_secs,
@@ -92,6 +102,9 @@ impl RunCfg {
                 "stagger_ms" => self.stagger_ms = num("Giãn cách")?.min(600_000),
                 "delete_items" => self.delete_items = b(v),
                 "buy_hat" => self.buy_hat = b(v),
+                "checkin" => self.checkin = b(v),
+                "gift" => self.gift = b(v),
+                "gift_code" => self.gift_code = config::clean_gift_code(v)?,
                 "use_proxy" => self.use_proxy = b(v),
                 "proxy_use_local" => self.proxy_use_local = b(v),
                 "watchdog_secs" => self.watchdog_secs = num("Watchdog")?.min(86_400),
@@ -273,6 +286,7 @@ impl Ctl {
                 {
                     let mut s = st.lock().unwrap();
                     s.chars = hub::load_chars(&dir);
+                    (s.gift, s.warn) = hub::load_gift(&dir).web();
                     if dir.join("worker.done").is_file() {
                         s.phase = Phase::Done;
                     }
@@ -318,6 +332,8 @@ impl Ctl {
         opts.stagger_ms = self.cfg.stagger_ms;
         opts.delete_items = self.cfg.delete_items;
         opts.buy_hat = self.cfg.buy_hat;
+        opts.checkin = self.cfg.checkin;
+        opts.gift_code = if self.cfg.gift { self.cfg.gift_code.clone() } else { String::new() };
         let del_ids = std::fs::read_to_string(opts.root.join("delllllllllll.txt")).map_err(|e| e.to_string()).and_then(|c| config::parse_delete_ids(&c));
         Arc::new(Shared {
             ep: net::Endpoint { addr: self.addr, host: self.host.clone(), port: self.port, proxy: None },
@@ -652,13 +668,15 @@ fn enqueue(h: &Handle, only: Option<Vec<usize>>, kind: &str) -> Result<String, S
             c.run_kind = kind.to_string();
         }
         let msg = format!(
-            "{}: {} tài khoản vào hàng chờ, {} luồng, giãn {} ms, xóa đồ={}, mua mũ={}. {}",
+            "{}: {} tài khoản vào hàng chờ, {} luồng, giãn {} ms, xóa đồ={}, mua mũ={}, điểm danh={}, giftcode={}. {}",
             kind,
             added,
             c.lanes.iter().filter(|l| l.alive).count(),
             stagger,
             c.cfg.delete_items,
             c.cfg.buy_hat,
+            c.cfg.checkin,
+            if c.cfg.gift { c.cfg.gift_code.as_str() } else { "tắt" },
             c.proxy_note
         );
         c.say(msg.clone());

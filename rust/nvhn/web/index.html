@@ -151,6 +151,11 @@ aside h2{margin:0;font-size:15px}
         <h3>Thao tác không hoàn tác được</h3>
         <label><input type="checkbox" name="delete_items"> Xoá vật phẩm theo delllllllllll.txt</label>
         <label><input type="checkbox" name="buy_hat"> Mua Mũ Noel khi chưa có</label>
+        <h3 style="margin-top:14px">Trước khi làm nhiệm vụ</h3>
+        <label><input type="checkbox" name="checkin"> Điểm danh hằng ngày (mỗi nhân vật 1 lần/ngày)</label>
+        <label><input type="checkbox" name="gift"> Nhận gift code (1 lần mỗi tài khoản, nhân vật cấp cao nhất)</label>
+        <label class="col">Mã quà tặng<input type="text" name="gift_code" maxlength="40" spellcheck="false" autocomplete="off"></label>
+        <p class="note">Thứ tự: đăng nhập → điểm danh → nhập mã ở Okanechan (Làng Tone) → lấy quà trong thư về hành trang → làm nhiệm vụ. Hành trang không đủ chỗ thì không nhận, tài khoản bị đánh dấu ⚠ (lọc “Có vấn đề”). Áp dụng từ lần Chạy kế tiếp.</p>
         <h3 style="margin-top:14px">Proxy SOCKS5</h3>
         <label><input type="checkbox" name="use_proxy"> Dùng proxy trong proxy-tk.txt</label>
         <label><input type="checkbox" name="proxy_use_local"> Chia thêm một phần luồng cho mạng của máy</label>
@@ -263,7 +268,7 @@ async function post(path, body, raw){
 }
 
 // "problem": failed, or playing without any visible progress for 5 minutes, or many disconnects.
-function isProblem(a){ return a.ph==="failed" || (a.ph==="running" && a.prog && S.now-a.prog>300) || a.dc>=3; }
+function isProblem(a){ return !!a.warn || a.ph==="failed" || (a.ph==="running" && a.prog && S.now-a.prog>300) || a.dc>=3; }
 function group(a){ if(a.ph==="running"||a.ph==="connecting"||a.ph==="reconnecting") return "active"; if(a.ph==="queued") return "queued"; if(a.ph==="done") return "done"; return "off"; }
 function charToday(c){ return c && c.day===S.today; }
 function countText(c){
@@ -341,7 +346,7 @@ function render(){
       +'<td><input type="checkbox" class="ck" '+(sel?"checked":"")+' aria-label="Chọn '+esc(a.u)+'"></td>'
       +'<td class="num"><span title="'+(a.px? "proxy "+esc(a.px):"mạng của máy")+'">L'+a.lane+'</span> <span class="dim">'+a.lp+"/"+a.ll+(a.px?" ⇄":"")+"</span></td>"
       +"<td><b>"+esc(a.u)+"</b>"+dots(a)+"</td>"
-      +'<td><span class="pill p-'+a.ph+'"><i></i>'+PH[a.ph]+"</span>"+stale+(a.dc? ' <span class="dim num" title="số lần rớt mạng">↯'+a.dc+"</span>":"")+"</td>"
+      +'<td><span class="pill p-'+a.ph+'"><i></i>'+PH[a.ph]+"</span>"+stale+(a.dc? ' <span class="dim num" title="số lần rớt mạng">↯'+a.dc+"</span>":"")+(a.warn? ' <span style="color:var(--bad)" title="'+esc(a.warn)+'">⚠ quà</span>':"")+"</td>"
       +"<td>"+ch+"</td><td>"+nv+"</td><td>"+goal+"</td><td>"+map+"</td><td>"+hp+"</td><td>"+yen+"</td><td>"+actp+"</td>"
       +'<td class="ev"><div class="evt"><span class="dim num">'+age(a.evt)+"</span> "+esc(a.ev)+"</div></td></tr>";
   }).join("");
@@ -419,6 +424,8 @@ function renderDrawer(){
   const kv=[["Luồng","L"+a.lane+" · tài khoản "+a.lp+"/"+a.ll],["Đường mạng",a.px||"mạng của máy"],
     ["Bắt đầu",a.t0? dayClock(a.t0):"—"],["Kết thúc",a.t1? dayClock(a.t1):"—"],
     ["Nhiệm vụ lượt này",a.tr],["Rớt mạng",a.dc]];
+  if(a.gift) kv.push(["Gift code",a.gift]);
+  if(a.warn) kv.push(["⚠ Cảnh báo",a.warn]);
   if(act){ kv.push(["Map",a.map>=0? a.mapn+" ("+a.map+")":"—"],["Việc đang làm",a.st||"—"],["HP",a.mhp? a.hp+"/"+a.mhp:"—"],
     ["Yên",fmt(a.yen)],["Xu",fmt(a.xu)],["Lượng",fmt(a.lg)],["Tiến triển gần nhất",age(a.prog)+" trước"]); }
   $("d-kv").innerHTML=kv.map(k=>"<div><span>"+k[0]+"</span><b>"+esc(k[1])+"</b></div>").join("");
@@ -427,6 +434,7 @@ function renderDrawer(){
     if(charToday(c)&&c.dn) st='<span style="color:var(--ok)">Xong 20/20</span>';
     else if(k===a.cur&&act) st='<span style="color:var(--run)">Đang chơi</span>';
     else if(charToday(c)&&c.c>0) st='<span style="color:var(--wait)">Làm dở</span>';
+    if(c.ck===S.today) st+=' <span style="color:var(--ok)">· đã điểm danh</span>';
     if(c.note && !(k===a.cur&&act)) st+=' <span class="mute">· '+esc(c.note)+"</span>";
     return "<tr><td class='num'>"+(k+1)+"</td><td><b>"+esc(c.n)+"</b></td><td class='num'>"+c.lv+"</td><td>"+esc(c.ph)+"</td><td class='num'>"+countText(c)+"</td><td class='num'>"+(c.it? c.act:"—")+"</td><td class='num'>"+(c.it&&charToday(c)? c.cave:"—")+"</td><td class='num'>"+(c.it&&charToday(c)? c.boss:"—")+"</td><td style='white-space:normal'>"+st+"</td><td class='num mute'>"+(c.up? age(c.up)+" trước":"—")+"</td></tr>";
   }).join("") || '<tr><td colspan="10" class="mute">Chưa đăng nhập lần nào nên chưa biết danh sách nhân vật.</td></tr>';

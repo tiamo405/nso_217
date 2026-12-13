@@ -239,6 +239,12 @@ pub struct Game {
     pub map_loads: u32,
     /// The server just placed the character (map load, position reset).
     pub pos_set: bool,
+    /// Not in Java (see `extras.rs`): while set, keep the raw frames of the
+    /// activity (-46), mail (-40) and text-box (92) commands, and the text of
+    /// every -24/-26 message, for the daily check-in / gift code steps.
+    pub capture: bool,
+    pub raw: Vec<(i8, Vec<u8>)>,
+    pub infos: Vec<String>,
 }
 
 /// Which frames are parsed at all. Everything else is skipped by the codec.
@@ -253,9 +259,11 @@ pub fn wanted(cmd: i8, sub: Option<i8>) -> bool {
             )
         ),
         -29 => false,
+        -46 | -40 => true,
         -27 | -26 | -24 | -18 | -16 | -15 | -14 | -13 | -12 | -11 | -10 | -8 | -7 | -5 | -4 | -3 | -1 => true,
         5..=11 | 13..=18 | 31 | 33 | 36 | 38 | 40 | 49 | 51 | 52 | 62 | 63 | 72 | 78 | 88..=91 | 93 | 95..=98
         | 102 | 109 | 122 => true,
+        92 => true,
         _ => false,
     }
 }
@@ -339,6 +347,9 @@ impl Game {
             events: Vec::new(),
             map_loads: 0,
             pos_set: false,
+            capture: false,
+            raw: Vec::new(),
+            infos: Vec::new(),
         }
     }
 
@@ -522,6 +533,21 @@ impl Game {
     /// Dispatch one decrypted frame. Parse errors mirror the Java `catch`: the
     /// handler stops where it failed and the client carries on.
     pub fn handle(&mut self, cmd: i8, p: &[u8], out: &mut Out, ps: &mut Persist) {
+        if self.capture {
+            match cmd {
+                -46 | -40 | 92 if self.raw.len() < 64 => {
+                    self.raw.push((cmd, p.to_vec()));
+                    self.sig |= SIG_ANY;
+                }
+                -24 | -26 if self.infos.len() < 64 => {
+                    if let Ok(t) = Rd::new(p).utf() {
+                        self.infos.push(t);
+                        self.sig |= SIG_ANY;
+                    }
+                }
+                _ => {}
+            }
+        }
         let mut r = Rd::new(p);
         let res = match cmd {
             -27 => {
