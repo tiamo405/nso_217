@@ -171,6 +171,9 @@ def patch_as20(path: pathlib.Path) -> None:
               "            && (!uplevelGiftBoxReady || uplevelGiftItemsPending())))) {\n"
               "         if (var1.ctaskId >= 6) {\n")
     src = replace_once(path, src, needle,
+                       "      if (UplevelBagSell.tick(this, var1)) {\n"
+                       "         return;\n"
+                       "      }\n"
                        "      if (var1.cHP > 0 && uplevelGiftDone && Uplevel1to35GiftSell.tick(var1)) {\n"
                        "         return;\n"
                        "      }\n"

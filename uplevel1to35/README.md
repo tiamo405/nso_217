@@ -87,3 +87,9 @@ skill) uplevel đã làm. Sửa patch ở `uplevel35/` mà liên quan tới 4 ch
 
 Hai bản logic buff (Nấm linh chi / Mũ Noel / thức ăn) vẫn để riêng: As20 dùng bản trong `As20`,
 As35 dùng `Uplevel35Support`. As35 nhận ra buff còn hiệu lực (nấm 5 giờ, mũ đang đội) nên không mua lại.
+
+**Dọn hành trang** (`uplevel35/src/UplevelBagSell.java`, chung cho uplevel1to35 / 35to49 / 49to6x): mỗi lần vào game
+và mỗi lần đổi bậc thức ăn (`foodLevelFor`: lv/10*10, tối đa 50) bán món có id trong `delllllllllll.txt` + thức
+ăn (type 18) level thấp hơn bậc đang dùng (lv4x bán 1/10/20/30, lên lv50 bán thêm 40). Không bán 215/229/829/383/242/523
+và món loại 27 (sách võ công...) có level cao hơn nhân vật. As35 chạy sau bước học sách; As20 chạy trước bước giftcode.
+Log `UPLEVEL SELL`.

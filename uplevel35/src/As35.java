@@ -84,6 +84,10 @@ public class As35 extends Auto {
         if (!this.support.ensureSkillBooks(me)) {
             return;
         }
+        // Vào game / đổi bậc thức ăn: bán đồ trong delllllllllll.txt + thức ăn level thấp (sau khi học sách).
+        if (UplevelBagSell.tick(this, me)) {
+            return;
+        }
         if (me.clevel != this.skillLevel || System.currentTimeMillis() - this.skillCheckAt > 5000L) {
             // Lên level / vừa học sách / server gửi lại danh sách skill (object Skill mới):
             // chọn lại skill đánh cao nhất để Code.java cộng điểm kỹ năng vào đúng skill đó.

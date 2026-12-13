@@ -154,3 +154,9 @@ python3 -m unittest tests.test_uplevel49to6x -v
 ```
 Đối chiếu bảng đồ / đá / sách 48 / skill lv50 với `vjitem.rs` + `vjskill.rs`; helper chọn đồ (lv51 thiếu giày,
 lv52 thiếu giày + bùa, đã mặc 5x, sai phái / giới tính, đá 0-3 và 6-11, đồ 1x không bao giờ bán) chạy trên bản build.
+
+**Dọn hành trang** (`uplevel35/src/UplevelBagSell.java`, chung cho uplevel1to35 / 35to49 / 49to6x): mỗi lần vào game
+và mỗi lần đổi bậc thức ăn (`foodLevelFor`: lv/10*10, tối đa 50) bán món có id trong `delllllllllll.txt` + thức
+ăn (type 18) level thấp hơn bậc đang dùng (lv4x bán 1/10/20/30, lên lv50 bán thêm 40). Không bán 215/229/829/383/242/523
+và món loại 27 (sách võ công...) có level cao hơn nhân vật. As35 chạy sau bước học sách; As20 chạy trước bước giftcode.
+Log `UPLEVEL SELL`.

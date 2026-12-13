@@ -1,14 +1,11 @@
-import java.io.InputStream;
 import java.util.Vector;
 
 /**
  * Ngay sau khi nhận quà giftcode (As20 uplevelGiftDone, mọi ctaskId), bán mọi món trong hành trang có template id
- * thuộc delllllllllll.txt (đóng gói vào JAR lúc build, cách nhau bằng ';'). Mỗi nhân vật chạy một lần;
+ * thuộc delllllllllll.txt (UplevelBagSell.sellIds, trừ UplevelBagSell.KEEP). Mỗi nhân vật chạy một lần;
  * AccountAutoManager gọi reset() cùng lúc với As20.uplevelResetAccountState().
  */
 final class Uplevel1to35GiftSell {
-    /** Món luồng gift của As20 cần giữ (túi vải 215/229, pet 829, đồ cất rương 383/242/523): không bán. */
-    static final int[] KEEP = {215, 229, 829, 383, 242, 523};
     /** ctaskId tối thiểu để As20 đi nhập giftcode (uplevel gốc: 6). */
     static final int GIFT_MIN_TASK = Integer.getInteger("nso.uplevel1to35.gift.minTask", 0).intValue();
     private static final long SELL_TIMEOUT_MS = 1500L;
@@ -43,7 +40,7 @@ final class Uplevel1to35GiftSell {
             return false;
         }
         if (ids == null) {
-            ids = parseIds(readList());
+            ids = UplevelBagSell.sellIds();
             Uplevel1to35.log("GIFT SELL đã đọc " + ids.size() + " ID cần bán");
         }
         Item[] bag = me.arrItemBag;
@@ -68,7 +65,8 @@ final class Uplevel1to35GiftSell {
         for (int i = bag.length - 1; i >= 0; --i) {
             Item item = bag[i];
             if (item == null || item.template == null || skipSlots.contains(new Integer(i))
-                    || !ids.contains(new Integer(item.template.id))) {
+                    || !ids.contains(new Integer(item.template.id))
+                    || UplevelBagSell.isFutureBook(item.template.type, item.template.level, me.clevel)) {
                 continue;
             }
             pendingSlot = i;
@@ -85,63 +83,5 @@ final class Uplevel1to35GiftSell {
         done = true;
         Uplevel1to35.log("GIFT SELL xong, đã bán=" + sold + " bỏ qua=" + skipSlots.size());
         return false;
-    }
-
-    private static String readList() {
-        InputStream in = Uplevel1to35GiftSell.class.getResourceAsStream("/delllllllllll.txt");
-        if (in == null) {
-            return "";
-        }
-        try {
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            byte[] buf = new byte[1024];
-            for (int n; (n = in.read(buf)) > 0; ) {
-                out.write(buf, 0, n);
-            }
-            return new String(out.toByteArray(), "UTF-8");
-        } catch (Exception ex) {
-            Uplevel1to35.log("GIFT SELL lỗi đọc delllllllllll.txt: " + ex);
-            return "";
-        } finally {
-            try {
-                in.close();
-            } catch (Exception ignored) {
-            }
-        }
-    }
-
-    /** "1;2; 3;;x" -> [1,2,3] (bỏ trùng, bỏ giá trị không phải số, bỏ KEEP). */
-    static Vector parseIds(String content) {
-        Vector out = new Vector();
-        String[] parts = content.split(";");
-        for (int i = 0; i < parts.length; ++i) {
-            try {
-                Integer id = Integer.valueOf(parts[i].trim());
-                if (!out.contains(id) && !isKept(id.intValue())) {
-                    out.addElement(id);
-                }
-            } catch (NumberFormatException ignored) {
-            }
-        }
-        return out;
-    }
-
-    private static boolean isKept(int id) {
-        for (int i = 0; i < KEEP.length; ++i) {
-            if (KEEP[i] == id) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Tự kiểm: java -cp build/classes Uplevel1to35GiftSell -ea */
-    public static void main(String[] args) {
-        Vector v = parseIds(" 761;736;;242;761;x;523;40\n");
-        if (v.size() != 3 || !v.contains(new Integer(761)) || !v.contains(new Integer(40))
-                || v.contains(new Integer(242)) || v.contains(new Integer(523))) {
-            throw new AssertionError("parseIds sai: " + v);
-        }
-        System.out.println("Uplevel1to35GiftSell parseIds OK " + v);
     }
 }
