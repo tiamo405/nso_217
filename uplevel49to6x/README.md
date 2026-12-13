@@ -2,14 +2,15 @@
 
 Runtime tiếp nối `uplevel35to49/`: build = **uplevel35to49 y nguyên** (nhiệm vụ ctaskId 18..32 trên động cơ
 As35) + giai đoạn farm cho nhân vật đã xong nhiệm vụ 32. Sau lv49 **không làm nhiệm vụ nữa** (không gặp
-Guriin / NPC nhiệm vụ), chỉ đánh quái ở **map 62 (Hang Chi)**, vừa đánh vừa nhặt đá cấp 5/6 + đồ 5x hợp level
+Guriin / NPC nhiệm vụ), chỉ đánh quái ở **map theo level** (`src/Uplevel6xMaps.java`), vừa đánh vừa nhặt đá cấp 5/6 + đồ 5x hợp level
 rồi mặc, học + cộng skill lv50. Không có điểm dừng.
 **Không sửa `src/`, `optimized-runtime/`, `uplevel/`, `uplevel35/`, `uplevel1to35/`, `uplevel35to49/`** — build
 ghép trong thư mục tạm, mọi hook qua `transforms/apply.py`.
 
 ```
 uplevel49to6x/
-  src/Uplevel49to6x.java    giai đoạn farm: farmTick (bình HP/MP, đồ trong túi, đi map 62, đổi khu, nhặt, đánh)
+  src/Uplevel49to6x.java    giai đoạn farm: farmTick (bình HP/MP, đồ trong túi, đi map farm, đổi khu, nhặt, đánh)
+  src/Uplevel6xMaps.java    BẢNG MAP FARM THEO LEVEL (sửa ở đây, build lại)
   (Uplevel6xGear.java nằm ở uplevel35to49/src, dùng chung: bảng đồ 3x/4x/5x, chọn món cần nhặt, hỏi giá -> bán (5 yên) / mặc, bán món cũ)
   src/Uplevel6xSkills.java  skill lv50: cộng điểm + đổi skill đánh từ lv53
   transforms/apply.py       hook Uplevel35to49.phase/hasTaskWork, As35.fieldAA/selectAttackSkill, UplevelStatus
@@ -49,12 +50,31 @@ skill đánh. Sau đó `Uplevel49to6x.farmTick` (chèn trước phần nhiệm v
    giờ bỏ map farm đi Làng chài. Chỉ tiêu phần yên **trên mức dự trữ cho thức ăn**. Dùng chung
    `Uplevel49Task.restockAtSchool` với nhiệm vụ 24..32 của uplevel35to49;
 2. đồ 5x vừa vào túi: hỏi giá / bán / mặc (bên dưới);
-3. chưa ở map 62 → `As35.grind(62, ...)` (đi map, chọn khu);
+3. chưa ở map farm của level hiện tại → `As35.grind(map, ...)` (đi map, chọn khu);
 4. `Uplevel49ZoneHop`: exp đứng yên 3 phút (khu hết quái) hoặc khu đông → đổi khu;
 5. `Picker` đi nhặt món trong danh sách "cần nhặt" (bán kính 600, hành trang đầy thì chỉ cảnh báo);
-6. đánh: `As35.grind(62, -1, -1)` (MOB_GRIND: thường + tinh anh + thủ lĩnh).
+6. đánh: `As35.grind(map, mob, -1)` (MOB_GRIND: thường + tinh anh + thủ lĩnh), chỉ quái trong bảng: giữ quái
+   đang đánh, không thì loại đang có con sống, không có thì chờ id đầu hồi sinh.
 
-Tùy chọn: `-Dnso.uplevel6x.map=62`, `-Dnso.uplevel6x.stallMs=180000`, `-Dnso.uplevel6x.skillLevel=53`,
+## Map farm theo level (`src/Uplevel6xMaps.java`)
+
+| level | map | quái (MobTemplate id, vjmap.rs) |
+|---|---|---|
+| 49-50 | 68 Núi Anzen | 48 Rắn tía, 49 Quỷ mọi |
+| 51-52 | 41 Khu đá đỏ Akai | 51 Mada, 52 Mada con |
+| 53-55 | 42 Khu đá đỏ Aiko | 53 Nấm độc, 55 Kappa |
+| 56-57 | 62 Hang Chi | 56 Omalai, 57 Oan hồn |
+| 58-61 | 44 Đỉnh Okama | 58 Bọ xanh, 59 Sên |
+| 62-65+ | 24 Đỉnh Ichidai | 62 Cá đèn, 65 Bò cạp lửa |
+
+Lv60-61 gộp vào map 44: map 18 Sân đền Orochi (Ma đêm 60, Bướm phấn 61) chỉ đi qua làng 17, client chặn
+làng 17 khi `ctaskId < 38` (giai đoạn farm ở ctaskId 33). Kiểm live 2026-12-13 (hn1, lglinhlinhmot): map 68, 41,
+42, 62, 44, 24 có đúng quái trong bảng, level quái khớp dải level.
+
+Level ngoài bảng: dưới 49 dùng dòng đầu, trên 65 dùng dòng cuối. Log DIAG mỗi phút có `quáiMap=[...]`: mọi loại
+quái đang sống trên map kèm level, `*` = loại trong bảng (để soát bảng khi chạy live).
+
+Tùy chọn: `-Dnso.uplevel6x.map=<id>` (ép 1 map, đánh mọi quái, bỏ qua bảng), `-Dnso.uplevel6x.stallMs=180000`, `-Dnso.uplevel6x.skillLevel=53`,
 cùng các `-Dnso.uplevel49.hop.*` của uplevel35to49.
 
 ## Đồ 5x (vjitem.rs; type = ô `arrItemBody`)
@@ -125,7 +145,7 @@ Chousoukinkinsa, đao Raikouto, quạt Tatsumaki. Mỗi điểm cần `skills[po
 | Danh sách cần nhặt lv49 | ✅ chỉ đá 4, 5 (đồ 5x đều > lv49); chưa thấy đá rơi trong 6 phút đầu |
 | Học sách 48, cộng điểm Choukouhirenzo, đổi skill lv53, bán đồ 5 yên, mặc đồ 5x | ⏳ chưa xác minh live: cần lv50+ (bán 5 yên tại map đánh quái đã test tay trước đó) |
 
-Đổi map farm không cần sửa code: `JAVA_OPTS=-Dnso.uplevel6x.map=<id>`.
+Ép 1 map farm không cần sửa code: `JAVA_OPTS=-Dnso.uplevel6x.map=<id>`.
 
 ## Kiểm thử
 

@@ -96,7 +96,61 @@ def java_array(name: str) -> list[int]:
     return [int(v) for v in match.group(1).split(",")]
 
 
+MAPS_SRC = RUNTIME / "src" / "Uplevel6xMaps.java"
+# map -> (tên map, {mob id: tên quái}) theo vjmap.rs
+LEVELING = {
+    68: ("Núi Anzen", {48: "Rắn tía", 49: "Quỷ mọi"}),
+    41: ("Khu đá đỏ Akai", {51: "Mada", 52: "Mada con"}),
+    42: ("Khu đá đỏ Aiko", {53: "Nấm độc", 55: "Kappa"}),
+    62: ("Hang Chi", {56: "Omalai", 57: "Oan hồn"}),
+    44: ("Đỉnh Okama", {58: "Bọ xanh", 59: "Sên"}),
+    24: ("Đỉnh Ichidai", {62: "Cá đèn", 65: "Bò cạp lửa"}),
+}
+
+
+def leveling_rows() -> list[list[int]]:
+    body = MAPS_SRC.read_text(encoding="utf-8").split("LEVELING_MAPS = {", 1)[1].split("};", 1)[0]
+    return [[int(v) for v in row.split(",")] for row in re.findall(r"\{([0-9, ]+)\}", body)]
+
+
+def load_maps_mobs(home: Path) -> tuple[list[str], list[str]]:
+    """vjmap.rs như Controller.gameAC: vcMap, tên map, NPC template, mob template (type, name, hp, range, speed)."""
+    r = Reader((home / "vjmap.rs").read_bytes())
+    r.i8()
+    maps = [r.utf() for _ in range(r.u8())]
+    for _ in range(r.i8()):
+        r.utf(), r.i16(), r.i16(), r.i16()
+        for _ in range(r.i8()):
+            for _ in range(r.i8()):
+                r.utf()
+    mobs = []
+    for _ in range(r.i16()):
+        r.i8()
+        mobs.append(r.utf())
+        r.i32(), r.i8(), r.i8()
+    return maps, mobs
+
+
 class Uplevel49to6xTest(unittest.TestCase):
+    def test_leveling_maps_contiguous(self):
+        rows = leveling_rows()
+        self.assertEqual([r[2] for r in rows], list(LEVELING))
+        self.assertEqual(rows[0][0], 49)
+        for prev, row in zip(rows, rows[1:]):
+            self.assertEqual(row[0], prev[1] + 1, row)
+        for row in rows:
+            self.assertEqual(sorted(row[3:]), sorted(LEVELING[row[2]][1]), row)
+
+    def test_leveling_maps_match_server_rms(self):
+        home = find_rms_home()
+        if home is None:
+            self.skipTest("chưa có home worker đã tải dữ liệu game (RMS)")
+        maps, mobs = load_maps_mobs(home)
+        for map_id, (map_name, mob_names) in LEVELING.items():
+            self.assertEqual(maps[map_id], map_name, map_id)
+            for mob_id, mob_name in mob_names.items():
+                self.assertEqual(mobs[mob_id], mob_name, mob_id)
+
     def test_code_tables_match_spec(self):
         self.assertEqual(java_array("WEAPON_BY_CLASS"), WEAPON_BY_CLASS)
         self.assertEqual(sorted(java_array("ARMOR")), sorted(i for i, g in GEAR.items() if g[0] != 1))

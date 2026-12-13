@@ -5,7 +5,7 @@
 # Proxy: có proxy trong proxy-tk.txt (UPLEVEL49TO6X_PROXY_FILE) thì worker chia đều theo khối liên tiếp;
 #        file trống thì chạy mạng máy; --no-proxy / UPLEVEL49TO6X_PROXY=0 để ép tắt.
 # Biến môi trường: UPLEVEL49TO6X_RESERVE_YEN (yên giữ cho thức ăn, mặc định 300000), UPLEVEL49TO6X_SERVER, UPLEVEL49TO6X_LOG_APPEND=1, JAVA_BIN, JAVA_XMS, JAVA_XMX,
-#                  JAVA_OPTS (thêm -D tùy ý, vd. -Dnso.uplevel6x.map=62 -Dnso.uplevel6x.skillLevel=53).
+#                  JAVA_OPTS (thêm -D tùy ý, vd. -Dnso.uplevel6x.map=<id> -Dnso.uplevel6x.skillLevel=53).
 set -euo pipefail
 source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 

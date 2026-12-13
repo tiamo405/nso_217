@@ -1,6 +1,6 @@
 /**
  * Giai đoạn farm của runtime uplevel49to6x: nhân vật đã xong nhiệm vụ 32 (ctaskId > 32, lv49+) KHÔNG làm
- * nhiệm vụ nữa, chỉ đánh quái lên level ở map 62 (Hang Chi; từ Chakumi 38 -> 43 -> 41 -> 42 -> 62), vừa đánh
+ * nhiệm vụ nữa, chỉ đánh quái lên level ở map theo level (bảng Uplevel6xMaps), vừa đánh
  * vừa nhặt đá cấp 5/6 + đồ 5x hợp level rồi mặc (Uplevel6xGear), học + cộng skill lv50 (Uplevel6xSkills).
  *
  * Chạy trong tick của As35 (transform chèn farmTick sau phần chung: hồi sinh, Nấm linh chi, Mũ Noel, thức ăn,
@@ -9,7 +9,8 @@
  */
 public final class Uplevel49to6x {
     static final String TAG = "FARM6X";
-    static final int FARM_MAP = Integer.getInteger("nso.uplevel6x.map", 62).intValue();
+    /** >= 0: ép đánh mọi quái ở map này, bỏ qua bảng Uplevel6xMaps. */
+    static final int FORCE_MAP = Integer.getInteger("nso.uplevel6x.map", -1).intValue();
     /** Exp đứng yên lâu vậy (khu hết quái / bị giành) thì đổi khu. */
     static final long STALL_MS = Long.getLong("nso.uplevel6x.stallMs", 180000L).longValue();
 
@@ -33,7 +34,7 @@ public final class Uplevel49to6x {
         }
         if (me.clevel != lastLevel) {
             lastLevel = me.clevel;
-            Uplevel35to49.log(TAG + " level=" + me.clevel + " ctaskId=" + me.ctaskId + " map farm=" + FARM_MAP
+            Uplevel35to49.log(TAG + " level=" + me.clevel + " ctaskId=" + me.ctaskId + " map farm=" + farmMap(me)
                     + " sp=" + me.sPoint + " skill50=" + Uplevel6xSkills.describe(Uplevel6xSkills.skill50(me))
                     + " đồ=" + Uplevel6xGear.describeBody(me));
         }
@@ -48,9 +49,11 @@ public final class Uplevel49to6x {
         if (GEAR.tickBag(me)) {
             return true;
         }
-        if (TileMap.mapID != FARM_MAP) {
+        int[] row = Uplevel6xMaps.forLevel(me.clevel);
+        int farmMap = farmMap(me);
+        if (TileMap.mapID != farmMap) {
             HOP.away();
-            bot.grind(FARM_MAP, -1, -1);
+            bot.grind(farmMap, -1, -1);
             return true;
         }
         int mapZone = TileMap.mapID * 1000 + TileMap.zoneID;
@@ -63,7 +66,7 @@ public final class Uplevel49to6x {
         Uplevel35to49.logEvery(TAG + "-diag", 60000L, TAG + " DIAG level=" + me.clevel + " exp=" + me.gameBE
                 + " khu=" + TileMap.zoneID + " người khác=" + Uplevel49Kit.otherPlayers() + " bagFree=" + Char.fieldBF()
                 + " cầnNhặt=" + Uplevel49Farm.ids(wanted) + " mobs=" + Uplevel49Kit.describeMobs()
-                + " đất=" + Uplevel49Kit.describeGround());
+                + " đất=" + Uplevel49Kit.describeGround() + " quáiMap=" + Uplevel6xMaps.describeMobs(row));
         if (HOP.tick(bot, (int) me.gameBE + me.clevel)) {
             return true;
         }
@@ -73,7 +76,11 @@ public final class Uplevel49to6x {
         } else if (wanted.length > 0 && PICKER.tick(me, wanted, 600, false)) {
             return true;
         }
-        bot.grind(FARM_MAP, -1, -1);
+        bot.grind(farmMap, FORCE_MAP >= 0 ? -1 : Uplevel6xMaps.pickMob(row, me), -1);
         return true;
+    }
+
+    static int farmMap(Char me) {
+        return FORCE_MAP >= 0 ? FORCE_MAP : Uplevel6xMaps.forLevel(me.clevel)[2];
     }
 }
