@@ -37,3 +37,4 @@ rust/*/target/
 rust/*/run/
 .codex
 .agents
+server.conf
