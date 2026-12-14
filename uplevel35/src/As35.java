@@ -246,6 +246,13 @@ public class As35 extends Auto {
         AccountAutoManager.onUplevel35Finished("UPLEVEL35 " + reason);
     }
 
+    /** Đăng xuất rồi vào lại; As35 mới tạo lúc vào game nên handler nhiệm vụ được reset. */
+    void relogin(String reason) {
+        this.finished = true;
+        Uplevel35.log("RELOGIN " + Char.getMyChar().cName + ": " + reason);
+        AccountAutoManager.onReconnectRequested();
+    }
+
     void onNpcMessage(int npcId, String text) {
         Uplevel35Task handler = findTask(Char.getMyChar().ctaskId);
         if (handler instanceof NpcMessageListener) {

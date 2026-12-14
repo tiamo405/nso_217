@@ -13,7 +13,7 @@ import java.util.Hashtable;
  *   233 -> map 52 (1767,432)   234 -> map 66 (899,360)   235 -> map 34 (253,288)
  * Xác minh lúc chạy: dùng thử Địa đồ 1 lần ở chỗ đang đứng để server trả lời tọa độ (log "HINT"); lời đó
  * có số khác bảng thì log CẢNH BÁO. Dùng ở tọa độ bảng MAX_USES lần không có kết quả -> chuyển sang tọa độ
- * server gợi ý (nếu đọc được); vẫn không được -> dừng nhân vật, ghi thiếu dữ liệu (không đoán).
+ * server gợi ý (nếu đọc được); vẫn không được -> đăng xuất, vào lại thử tiếp (game cần dùng nhiều lần).
  * Địa đồ 232 (nhiệm vụ 23) là vật phẩm khác, không dùng ở đây.
  */
 final class TaskMatsurugiTreasure35 extends Uplevel49Task implements Uplevel35to49.ServerTextListener {
@@ -34,6 +34,8 @@ final class TaskMatsurugiTreasure35 extends Uplevel49Task implements Uplevel35to
     static final long RESULT_WAIT_MS = 8000L;
     static final long FIGHT_AFTER_USE_MS = 90000L;
 
+    /** Số lần đăng nhập lại vì Địa đồ chưa ra (chỉ để log, không giới hạn). */
+    private static int reloginCount;
     private boolean boxChecked;
     private int npcAsks;
     private long npcAskAt;
@@ -181,9 +183,11 @@ final class TaskMatsurugiTreasure35 extends Uplevel49Task implements Uplevel35to
             int[] parsed = this.usingHint ? null : parseHint(Uplevel49State.get("treasure.hint." + map.template.id), spot[1]);
             if (parsed == null || (parsed[0] == this.spotMap && Math.abs(parsed[1] - this.spotX) <= 24
                     && Math.abs(parsed[2] - this.spotY) <= 24)) {
-                bot.finish("THIẾU DỮ LIỆU nhiệm vụ 24: dùng Địa đồ id " + map.template.id + " " + this.uses
-                        + " lần tại map " + this.spotMap + " (" + this.spotX + "," + this.spotY + ") không có kết quả;"
-                        + " gợi ý server: " + Uplevel49State.get("treasure.hint." + map.template.id));
+                // Game thật cần dùng nhiều lần mới ra, kể cả đứng đúng chỗ -> đăng xuất rồi vào lại thử tiếp.
+                ++reloginCount;
+                bot.relogin("nhiệm vụ 24: dùng Địa đồ id " + map.template.id + " " + this.uses
+                        + " lần tại map " + this.spotMap + " (" + this.spotX + "," + this.spotY + ") chưa ra;"
+                        + " đăng nhập lại thử tiếp (lần " + reloginCount + ")");
                 return;
             }
             this.usingHint = true;
