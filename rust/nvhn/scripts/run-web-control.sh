@@ -25,6 +25,7 @@ if pid=$(nvhn_running_pid); then
     echo "nso-nvhn đang chạy (PID $pid) với thư mục $NVHN_RUN_DIR. Dừng nó trước: $NVHN_SCRIPT_DIR/stop-web-control.sh" >&2
     exit 1
 fi
+nvhn_check_java
 nvhn_ensure_built
 mkdir -p -- "$NVHN_RUN_DIR"
 cd -- "$REPO_DIR"

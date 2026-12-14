@@ -18,7 +18,10 @@ fi
 NVHN_WEB_HOST=${NSO_RUST_WEB_HOST:-127.0.0.1}
 NVHN_WEB_PORT=${NSO_RUST_WEB_PORT:-8090}
 NVHN_RUN_DIR=${NSO_RUST_RUN_DIR:-"$NVHN_DIR/run"}
-NVHN_BIN=${NSO_RUST_BIN:-"$NVHN_DIR/target/release/nso-nvhn"}
+# Windows: chạy các script này trong Git Bash (MSYS); binary có đuôi .exe, PID là PID Windows.
+NVHN_WIN=0 NVHN_EXE=
+if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]]; then NVHN_WIN=1 NVHN_EXE=.exe; fi
+NVHN_BIN=${NSO_RUST_BIN:-"$NVHN_DIR/target/release/nso-nvhn$NVHN_EXE"}
 NVHN_PID_FILE="$NVHN_RUN_DIR/nso-nvhn.pid"
 
 if ! [[ "$NVHN_WEB_PORT" =~ ^[0-9]+$ ]] || (( NVHN_WEB_PORT < 1 || NVHN_WEB_PORT > 65535 )); then
@@ -41,9 +44,31 @@ nvhn_running_pid() {
     local pid
     [[ -f "$NVHN_PID_FILE" ]] || return 1
     pid=$(tr -dc '0-9' <"$NVHN_PID_FILE")
-    [[ -n "$pid" && -r "/proc/$pid/cmdline" ]] || return 1
+    [[ -n "$pid" ]] || return 1
+    if ((NVHN_WIN)); then
+        tasklist //FI "PID eq $pid" //NH 2>/dev/null | grep -q "nso-nvhn" || return 1
+        echo "$pid"
+        return 0
+    fi
+    [[ -r "/proc/$pid/cmdline" ]] || return 1
     tr '\0' ' ' <"/proc/$pid/cmdline" | grep -q "nso-nvhn" || return 1
     echo "$pid"
+}
+
+# Dừng tiến trình theo PID (PID Windows trên Git Bash).
+nvhn_kill() {
+    if ((NVHN_WIN)); then taskkill //F //PID "$1" >/dev/null; else kill "$1"; fi
+}
+
+# Windows: binary không đọc được /proc nên không tự thấy worker Java (OptimizedMain); kiểm tra ở đây.
+nvhn_check_java() {
+    ((NVHN_WIN)) || return 0
+    local found
+    found=$(powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='java.exe' or Name='javaw.exe'\" | Where-Object { \$_.CommandLine -match 'OptimizedMain' } | ForEach-Object { \$_.ProcessId }" 2>/dev/null | tr -d '\r')
+    if [[ -n "$found" ]]; then
+        echo "Worker Java (OptimizedMain) đang chạy, PID: $found. Dừng nó trước (optimized-runtime/windows/stop.bat)." >&2
+        exit 1
+    fi
 }
 
 nvhn_ensure_built() {

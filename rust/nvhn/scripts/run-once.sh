@@ -12,6 +12,7 @@ if pid=$(nvhn_running_pid); then
     echo "nso-nvhn đang chạy (PID $pid) với thư mục $NVHN_RUN_DIR; không chạy hai tiến trình trên cùng thư mục." >&2
     exit 1
 fi
+nvhn_check_java
 nvhn_ensure_built
 cd -- "$REPO_DIR"
 exec "$NVHN_BIN" --root "$REPO_DIR" --run-dir "$NVHN_RUN_DIR" "$@"

@@ -50,6 +50,34 @@ Biến môi trường (đặt trực tiếp hoặc trong `.env` ở gốc repo):
 | `PROXY_TK_FILE` | `<gốc repo>/proxy-tk.txt` | File proxy |
 | `NSO_PROXY_USE_LOCAL` | `1` | `0` = không chia luồng nào cho mạng của máy |
 
+## Chạy trên Windows
+
+Mỗi script `.sh` có một file `.cmd` cùng tên trong `rust/nvhn/scripts/`, nhấp đúp chuột hoặc gõ trong CMD
+đều chạy được (bên trong `.cmd` gọi Git Bash để chạy `.sh`). Cần Windows 10/11 hoặc Server 2016 trở lên:
+Rust hiện tại không còn hỗ trợ Windows 8.1 / Server 2012 R2.
+
+Cài một lần:
+1. [Git for Windows](https://git-scm.com/download/win), và Python 3 (chỉ `status.cmd` cần).
+2. Rust: tải `rustup-init.exe` ở https://rustup.rs, chạy bằng lệnh dưới đây (bản `gnu` không cần Visual Studio),
+   rồi mở lại cửa sổ CMD:
+   ```cmd
+   rustup-init.exe -y --profile minimal --default-host x86_64-pc-windows-gnu
+   ```
+
+| File | Việc |
+|---|---|
+| `build.cmd` | Build ra `target\release\nso-nvhn.exe` (`run-web-control.cmd` tự build nếu chưa có) |
+| `run-web-control.cmd` | Mở web http://127.0.0.1:8090; giữ cửa sổ này mở, đóng nó là dừng |
+| `status.cmd` | Tóm tắt trạng thái |
+| `stop-web-control.cmd` | Dừng tiến trình |
+| `run-once.cmd [tùy chọn]` | Chạy một lượt không có web, vd `run-once.cmd --workers 10` |
+
+`account.csv`, `.env`, `proxy-tk.txt` để ở gốc repo như bản Linux.
+
+Khác Linux: ô RAM/CPU trên web hiện 0 (không có `/proc`). Worker Java (`OptimizedMain`) chỉ được kiểm tra
+một lần lúc script khởi động (qua PowerShell), không kiểm tra lại mỗi lần bấm Chạy trên web như bản Linux.
+Không dùng `--daemon` trên Windows.
+
 ## Web điều khiển
 
 Web chạy chung tiến trình với các tài khoản nên đọc trạng thái thẳng từ bộ nhớ, không phân tích log.

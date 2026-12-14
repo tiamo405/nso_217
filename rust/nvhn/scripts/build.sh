@@ -10,4 +10,4 @@ if ! CARGO=$(nvhn_cargo); then
 fi
 cd -- "$NVHN_DIR"
 "$CARGO" build --release "$@"
-ls -la "$NVHN_DIR/target/release/nso-nvhn"
+ls -la "$NVHN_BIN"

@@ -9,9 +9,9 @@ if ! pid=$(nvhn_running_pid); then
     echo "Không có nso-nvhn nào đang chạy với $NVHN_RUN_DIR."
     exit 0
 fi
-kill "$pid"
+nvhn_kill "$pid"
 for _ in $(seq 1 50); do
-    kill -0 "$pid" 2>/dev/null || { echo "Đã dừng nso-nvhn (PID $pid)."; exit 0; }
+    nvhn_running_pid >/dev/null || { echo "Đã dừng nso-nvhn (PID $pid)."; exit 0; }
     sleep 0.1
 done
 echo "PID $pid chưa thoát sau 5 giây; kiểm tra lại rồi tự kill -9 nếu cần." >&2

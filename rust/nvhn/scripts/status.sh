@@ -18,7 +18,8 @@ if [[ "${1:-}" == "--json" ]]; then
     printf '%s\n' "$json"
     exit 0
 fi
-printf '%s' "$json" | python3 -c '
+PY=$(command -v python3 || command -v python)  # Windows thường chỉ có python
+printf '%s' "$json" | PYTHONIOENCODING=utf-8 "$PY" -c '
 import json, sys, collections
 j = json.load(sys.stdin)
 names = {"idle": "chưa chạy", "queued": "chờ", "connecting": "đăng nhập", "running": "đang chạy",

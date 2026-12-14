@@ -171,6 +171,14 @@ fn err_json(msg: &str) -> (u16, String) {
     (400, format!("{{\"ok\":false,\"error\":{}}}", js(msg)))
 }
 
+fn clk_tck() -> u64 {
+    #[cfg(unix)]
+    return unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as u64;
+    // shortcut: no /proc on Windows, so proc_sample reads zeros and the web shows RAM/CPU as 0.
+    #[cfg(not(unix))]
+    100
+}
+
 /// Process figures from /proc: (rss kB, threads, cpu ticks).
 fn proc_sample() -> (u64, u64, u64) {
     let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
@@ -211,14 +219,14 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
     let now = hub::epoch();
     if ws.cpu_at.elapsed() >= Duration::from_secs(2) {
         let (_, _, ticks) = proc_sample();
-        let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as f64;
+        let hz = clk_tck() as f64;
         let dt = ws.cpu_at.elapsed().as_secs_f64();
         ws.cpu_pct = (ticks.saturating_sub(ws.cpu_ticks)) as f64 / hz / dt * 100.0;
         ws.cpu_ticks = ticks;
         ws.cpu_at = Instant::now();
     }
     let (rss, threads, ticks) = proc_sample();
-    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1);
+    let hz = clk_tck();
     let mut o = String::with_capacity(64 * 1024);
     let _ = write!(
         o,
@@ -236,7 +244,7 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
         rss,
         threads,
         ws.cpu_pct,
-        ticks / hz as u64,
+        ticks / hz,
         ws.started.elapsed().as_secs()
     );
     let _ = write!(
@@ -412,9 +420,19 @@ fn log_path(h: &Handle, u: &str) -> Option<std::path::PathBuf> {
     c.index_of(u).map(|_| c.base.run_dir.join(u).join("stdout.log"))
 }
 
+/// account.csv holds passwords: owner-only on Unix (Windows keeps the folder's ACL).
+fn owner_only(p: &std::path::Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o600));
+    }
+    #[cfg(not(unix))]
+    let _ = p;
+}
+
 /// Replace account.csv with an upload (the old file is kept in the run directory).
 fn store_accounts(h: &Handle, body: &[u8]) -> Result<String, String> {
-    use std::os::unix::fs::PermissionsExt;
     if h.borrow().any_alive() {
         return Err("đang chạy: hãy Dừng tất cả trước khi thay account.csv".into());
     }
@@ -432,11 +450,11 @@ fn store_accounts(h: &Handle, body: &[u8]) -> Result<String, String> {
     if path.is_file() {
         let bak = run_dir.join("account.csv.bak");
         let _ = std::fs::copy(&path, &bak);
-        let _ = std::fs::set_permissions(&bak, std::fs::Permissions::from_mode(0o600));
+        owner_only(&bak);
     }
     let tmp = run_dir.join("account.csv.upload");
     std::fs::write(&tmp, text.as_bytes()).map_err(|e| e.to_string())?;
-    let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+    owner_only(&tmp);
     if std::fs::rename(&tmp, &path).is_err() {
         // Another filesystem: copy instead.
         std::fs::copy(&tmp, &path).map_err(|e| format!("không ghi được {}: {}", path.display(), e))?;
