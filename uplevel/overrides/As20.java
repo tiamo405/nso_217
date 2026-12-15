@@ -118,7 +118,7 @@ public class As20 extends As10 {
       uplevelServerMenuParams = params;
       uplevelServerMenuSeq++;
       Npc focus = Char.getMyChar() == null ? null : Char.getMyChar().npcFocus;
-      System.out.println("UPLEVEL MENU cmd=" + cmd + " npc=" + (focus == null ? -1 : focus.template.npcTemplateId)
+      System.out.println("UPLEVEL MENU " + System.currentTimeMillis() % 100000 + " cmd=" + cmd + " npc=" + (focus == null ? -1 : focus.template.npcTemplateId)
             + " [" + sb + "]");
    }
    private int uplevelTask12Mode = -1; // -1 chưa chọn, 0 SHOP, 1 FARM
@@ -252,6 +252,14 @@ public class As20 extends As10 {
    public As20(int var1) {
       super.fieldAD();
       this.fieldAV = var1;
+   }
+
+   private static final String[] UplevelClassNames = {"", "kiếm", "phi tiêu", "kunai", "cung", "đao", "quạt"};
+
+   /** "ninja <phái>" theo -Dnso.as20.mode; Controller (apply-transforms) chọn mục này trong menu phái của NPC trường. */
+   static String uplevelClassWant() {
+      int mode = Integer.getInteger("nso.as20.mode", 1).intValue();
+      return "ninja " + UplevelClassNames[mode < 1 || mode >= UplevelClassNames.length ? 1 : mode];
    }
 
    // Hoàn thành khi đã trả nhiệm vụ 17 (hộ tống Jaian) cho Bà Rei: server chuyển sang nhiệm vụ 18.
@@ -2588,8 +2596,9 @@ public class As20 extends As10 {
          }
       }
       int autoItemLevel = this.getUplevelFoodLevel(var1);
-      Char.aHpValue = autoItemLevel;
-      Char.aMpValue = autoItemLevel;
+      // Ngưỡng tự uống (% HP/MP): từ lv30 HP < 50%, MP < 20% (giống Uplevel35Support.ensureFood).
+      Char.aHpValue = var1.clevel >= 30 ? 50 : autoItemLevel;
+      Char.aMpValue = var1.clevel >= 30 ? 20 : autoItemLevel;
       Char.aFoodValue = autoItemLevel;
       Char.isAHP = true;
       Char.isAMP = true;
@@ -2692,6 +2701,20 @@ public class As20 extends As10 {
          switch(var1.ctaskId) {
          case 9:
             if (var1.nClass.classId != 0) {
+               // Vào lớp rồi nhưng chưa học sách / mặc vũ khí phái (chọn lớp qua menu động bị timeout, hoặc đăng nhập
+               // lại giữa chừng): làm nốt trước khi đi map 28, không thì nhiệm vụ 9 không qua bước 0.
+               int cls = var1.nClass.classId;
+               if (cls > 0 && cls < fieldBA.length) {
+                  Item book = Char.fieldAF(fieldBA[cls]);
+                  Item weapon = var1.arrItemBody[1] == null ? Char.fieldAF(fieldAZ[cls]) : null;
+                  Item use = book != null ? book : weapon;
+                  if (use != null) {
+                     System.out.println("UPLEVEL TASK9 dùng " + use.template.name + "#" + use.template.id);
+                     Service.gI().useItem(use.indexUI);
+                     LockGame.fieldAQ();
+                     return;
+                  }
+               }
                if (TileMap.mapID == 28) {
                   this.fieldAC(-1);
                   this.uplevelFight(-1);
@@ -2724,11 +2747,19 @@ public class As20 extends As10 {
                      LockGame.fieldAQ();
                   }
 
+                  // Server trả menu động (cmd 63) "Ninja Kiếm | Ninja Phi Tiêu"; Controller tự chọn phái theo mode
+                  // (As20.uplevelClassWant). 15s chưa có vũ khí thì tick sau làm lại (trước đây chờ mãi -> đứng treo).
                   GameScr.fieldAB(fieldAX[this.fieldAV], 1, fieldAY[this.fieldAV]);
-
-                  do {
-                     cuong.sleep(1000L);
-                  } while(Char.fieldAF(fieldAZ[this.fieldAV]) == null);
+                  long classDeadline = System.currentTimeMillis() + 15000L;
+                  while (Char.fieldAF(fieldAZ[this.fieldAV]) == null) {
+                     if (System.currentTimeMillis() > classDeadline) {
+                        System.out.println("UPLEVEL CLASS timeout mode=" + this.fieldAV + " chưa nhận vũ khí "
+                              + fieldAZ[this.fieldAV] + " class=" + var1.nClass.name + "; thử lại");
+                        return;
+                     }
+                     cuong.sleep(500L);
+                  }
+                  System.out.println("UPLEVEL CLASS xong class=" + var1.nClass.name + " vũ khí " + fieldAZ[this.fieldAV]);
 
                   if ((var21 = Char.fieldAF(fieldBA[this.fieldAV])) != null) {
                      Service.gI().useItem(var21.indexUI);

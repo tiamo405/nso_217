@@ -11,7 +11,7 @@ ghép trong thư mục tạm, mọi hook qua `transforms/apply.py`.
 uplevel49to6x/
   src/Uplevel49to6x.java    giai đoạn farm: farmTick (bình HP/MP, đồ trong túi, đi map farm, đổi khu, nhặt, đánh)
   src/Uplevel6xMaps.java    BẢNG MAP FARM THEO LEVEL (sửa ở đây, build lại)
-  (Uplevel6xGear.java nằm ở uplevel35to49/src, dùng chung: bảng đồ 3x/4x/5x, chọn món cần nhặt, hỏi giá -> bán (5 yên) / mặc, bán món cũ)
+  (Uplevel6xGear.java nằm ở uplevel35/src, dùng chung: bảng đồ 3x/4x/5x, chọn món cần nhặt, hỏi giá -> bán (5 yên) / mặc, bán món cũ)
   src/Uplevel6xSkills.java  skill lv50: cộng điểm + đổi skill đánh từ lv53
   transforms/apply.py       hook Uplevel35to49.phase/hasTaskWork, As35.fieldAA/selectAttackSkill, UplevelStatus
   scripts/                  build / build-workers / start / stop / status / logs (.sh + .cmd Windows)
@@ -32,7 +32,7 @@ uplevel49to6x/
 Windows: cùng tên `.cmd` (`uplevel49to6x\scripts\build-workers.cmd 2` ...) qua `windows/nso_win.py`.
 Biến môi trường: tiền tố `UPLEVEL49TO6X_` (`_ACCOUNT_CSV`, `_SERVER`, `_PROXY`/`_PROXY_FILE`, `_SKIP_BUILD`,
 `_KEEP_STAGING`, `_PROCESS_PER_CHARACTER`, `_BUILD_DIR`, `_WORKERS_DIR`), `JAVA_OPTS`.
-Log: prefix `UPLEVEL49 FARM6X` / `UPLEVEL49 LOOT` / `UPLEVEL49 EQUIP` (module này), `UPLEVEL35` (As35).
+Log: prefix `UPLEVEL49 FARM6X` (module này), `UPLEVEL GEAR LOOT/EQUIP/SELL` (Uplevel6xGear), `UPLEVEL35` (As35).
 
 ## Luồng
 

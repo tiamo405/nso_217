@@ -152,10 +152,43 @@ def cmd_check_patches(rt: Runtime, args: list[str]) -> int:
     return run_bash_script(rt.scripts / "check-patches.sh", args)
 
 
+PHAI_MODES = {"kiem": "1", "kiếm": "1", "tieu": "2", "tiêu": "2", "phitieu": "2", "kunai": "3",
+              "cung": "4", "dao": "5", "đao": "5", "quat": "6", "quạt": "6"}
+
+
+def phai_mode(value: str) -> str | None:
+    """Phái chọn ở nhiệm vụ 9 -> mode As20 (1..6); None nếu sai."""
+    v = value.strip().lower()
+    return v if re.fullmatch(r"[1-6]", v) else PHAI_MODES.get(v)
+
+
 def cmd_build_workers(rt: Runtime, args: list[str]) -> int:
-    if len(args) > 1 or (args and not re.fullmatch(r"[1-9][0-9]*", args[0])):
-        die(f"Usage: build-workers [worker_count]", 2)
-    count = int(args[0]) if args else rt.default_workers
+    usage = "Usage: build-workers [worker_count | --luong N]" + (
+        " [--phai kiem|tieu|kunai|cung|dao|quat]" if rt.name == "uplevel1to35" else "")
+    count_arg, phai, i = None, None, 0
+    while i < len(args):
+        a = args[i]
+        if a in ("--luong", "--phai") and i + 1 < len(args):
+            if a == "--luong":
+                count_arg = args[i + 1]
+            else:
+                phai = args[i + 1]
+            i += 2
+            continue
+        if a.startswith("--luong="):
+            count_arg = a.split("=", 1)[1]
+        elif a.startswith("--phai="):
+            phai = a.split("=", 1)[1]
+        elif a.startswith("-") or count_arg is not None:
+            die(usage, 2)
+        else:
+            count_arg = a
+        i += 1
+    if count_arg is not None and not re.fullmatch(r"[1-9][0-9]*", count_arg):
+        die(usage, 2)
+    if phai is not None and (rt.name != "uplevel1to35" or phai_mode(phai) is None):
+        die(usage, 2)
+    count = int(count_arg) if count_arg else rt.default_workers
     if not rt.csv.is_file():
         die(f"Không tìm thấy account CSV: {rt.csv}")
     for d in rt.select([]):
@@ -196,6 +229,12 @@ def cmd_build_workers(rt: Runtime, args: list[str]) -> int:
             with open(wd / "account.csv", "w", encoding="utf-8", newline="\n") as fh:
                 fh.write("\n".join(rows) + "\n")
             print(f"Đã tạo worker-{index:02d}: {len(rows) - 1} tài khoản")
+        if phai is not None:
+            # start dùng phái này khi không truyền --mode (giống build-workers.sh --phai).
+            (staging / "phai").write_text(phai_mode(phai) + "\n", encoding="utf-8")
+            print(f"Phái: {phai} (mode {phai_mode(phai)})")
+        elif (rt.workers / "phai").is_file():
+            shutil.copy(rt.workers / "phai", staging / "phai")  # giữ phái của lần build trước
         if rt.workers.exists():
             backup = rt.dir / f".workers-old.{os.getpid()}"
             os.replace(rt.workers, backup)
@@ -305,7 +344,8 @@ def parse_start_args(rt: Runtime, args: list[str]) -> tuple[dict[str, str], int,
     has_debug = rt.name in ("uplevel35", "uplevel1to35", "uplevel35to49", "uplevel49to6x")
     usage = ("Usage: start" + (" [--mode 1..6]" if has_mode else "") + " [--delay giây]"
              + (" [--debug]" if has_debug else "") + " [--no-proxy] [số_worker...]")
-    mode = env(rt.prefix + "MODE", "0")
+    saved = rt.workers / "phai"
+    mode = env(rt.prefix + "MODE", saved.read_text().strip() if has_mode and saved.is_file() else "0")
     delay = env(rt.prefix + "START_DELAY", "3")
     debug = env(rt.prefix + "DEBUG", "false") if has_debug else "false"
     proxy = env(rt.prefix + "PROXY", "1")
@@ -329,6 +369,8 @@ def parse_start_args(rt: Runtime, args: list[str]) -> tuple[dict[str, str], int,
             delay = a.split("=", 1)[1]
         elif a.startswith("--mode=") and has_mode:
             mode = a.split("=", 1)[1]
+        elif a.startswith("--phai=") and has_mode:
+            mode = phai_mode(a.split("=", 1)[1]) or "x"
         elif a == "--debug" and has_debug:
             debug = "true"
         elif a in ("--proxy", "--no-proxy"):

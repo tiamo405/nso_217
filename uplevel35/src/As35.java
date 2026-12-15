@@ -88,6 +88,10 @@ public class As35 extends Auto {
         if (UplevelBagSell.tick(this, me)) {
             return;
         }
+        // Đồ hợp level vừa nhặt (Code.gearPick): mặc + bán món cũ. Nhiệm vụ 24+ do Uplevel49Task / farm 49to6x xử lý.
+        if (me.ctaskId < 24 && me.cHP > 0 && Uplevel6xGear.SHARED.tickBag(me)) {
+            return;
+        }
         if (me.clevel != this.skillLevel || System.currentTimeMillis() - this.skillCheckAt > 5000L) {
             // Lên level / vừa học sách / server gửi lại danh sách skill (object Skill mới):
             // chọn lại skill đánh cao nhất để Code.java cộng điểm kỹ năng vào đúng skill đó.
@@ -153,6 +157,7 @@ public class As35 extends Auto {
         Char.fieldFG = true;
         Char.fieldFH = true;
         UplevelSkillPlan.install();
+        Uplevel6xGear.install();
         this.selectAttackSkill(me);
         Uplevel35.log("START " + me.cName + " level=" + me.clevel + " class="
                 + (me.nClass == null ? "?" : me.nClass.name) + " pPoint=" + me.pPoint

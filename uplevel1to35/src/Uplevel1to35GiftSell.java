@@ -66,7 +66,7 @@ final class Uplevel1to35GiftSell {
             Item item = bag[i];
             if (item == null || item.template == null || skipSlots.contains(new Integer(i))
                     || !ids.contains(new Integer(item.template.id))
-                    || UplevelBagSell.isFutureBook(item.template.type, item.template.level, me.clevel)) {
+                    || UplevelBagSell.keepBook(me, item.template)) {
                 continue;
             }
             pendingSlot = i;

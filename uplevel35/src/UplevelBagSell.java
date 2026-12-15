@@ -10,8 +10,8 @@ import java.util.Vector;
  * hơn nhân vật (vd. sách 48 Choukouhirenzo lv50 khi đang lv49): còn học về sau.
  */
 final class UplevelBagSell {
-    /** Món luồng gift của As20 cần giữ (túi vải 215/229, pet 829, đồ cất rương 383/242/523): không bán. */
-    static final int[] KEEP = {215, 229, 829, 383, 242, 523};
+    /** Món luồng gift của As20 cần giữ (túi vải 215/229, pet 829/742, đồ cất rương 383/242/523): không bán. */
+    static final int[] KEEP = {215, 229, 829, 742, 383, 242, 523};
     private static final long SELL_TIMEOUT_MS = 1500L;
     static final int SKILL_BOOK_TYPE = 27;
 
@@ -71,7 +71,7 @@ final class UplevelBagSell {
             }
             boolean lowFood = isLowFood(item.template.type, item.template.level, foodLevel);
             if (!lowFood && (!sellIds().contains(new Integer(item.template.id))
-                    || isFutureBook(item.template.type, item.template.level, me.clevel))) {
+                    || keepBook(me, item.template))) {
                 continue;
             }
             pendingSlot = i;
@@ -91,6 +91,43 @@ final class UplevelBagSell {
 
     static boolean isLowFood(int type, int level, int foodLevel) {
         return type == Uplevel35Support.FOOD_TYPE && level < foodLevel;
+    }
+
+    /**
+     * Sách võ công không bán: sách level cao hơn nhân vật, mọi sách khi chưa vào lớp, và sách của phái mình chưa học
+     * (live 2026-12-15: bán nhầm "Sách võ công Hiyoko" lv10 ở lv10 -> NV9 không học được sách, kẹt map 27).
+     * Tên sách "Sách võ công X" khớp skill "Chiêu X" / "Nhẫn thuật X" của lớp.
+     */
+    static boolean keepBook(Char me, ItemTemplate t) {
+        if (t == null || t.type != SKILL_BOOK_TYPE) {
+            return false;
+        }
+        if (isFutureBook(t.type, t.level, me.clevel) || me.nClass == null || me.nClass.classId == 0
+                || me.nClass.skillTemplates == null) {
+            return true;
+        }
+        String book = t.name == null ? "" : t.name.toLowerCase();
+        SkillTemplate[] templates = me.nClass.skillTemplates;
+        for (int i = 0; i < templates.length; i++) {
+            if (templates[i] == null || templates[i].name == null) {
+                continue;
+            }
+            String skill = templates[i].name.toLowerCase().replace("chiêu ", "").replace("nhẫn thuật ", "").trim();
+            if (skill.length() > 0 && book.indexOf(skill) >= 0 && !learned(me, templates[i].id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean learned(Char me, int templateId) {
+        for (int i = 0; me.vSkill != null && i < me.vSkill.size(); i++) {
+            Skill s = (Skill) me.vSkill.elementAt(i);
+            if (s != null && s.template != null && s.template.id == templateId && s.point > 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static boolean isFutureBook(int type, int level, int charLevel) {

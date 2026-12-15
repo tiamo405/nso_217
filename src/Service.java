@@ -466,11 +466,26 @@ public final class Service {
 
     }
 
+    /** -Dnso.trace.menu=true: log mọi gói mở/chọn menu NPC kèm nơi gọi (dò lỗi chọn phái). */
+    private static final boolean TRACE_MENU = Boolean.getBoolean("nso.trace.menu");
+
+    private static void traceMenu(String what) {
+        if (TRACE_MENU) {
+            StackTraceElement[] st = Thread.currentThread().getStackTrace();
+            StringBuilder at = new StringBuilder();
+            for (int i = 3; i < st.length && i < 7; i++) {
+                at.append(' ').append(st[i].getClassName()).append(':').append(st[i].getLineNumber());
+            }
+            System.out.println("TRACE MENU " + System.currentTimeMillis() % 100000 + " " + what + " <-" + at);
+        }
+    }
+
     public final void openMenu(int var1) {
         Message var2 = null;
 
         try {
             (var2 = new Message((byte) 40)).writer().writeShort(var1);
+            traceMenu("openMenu(" + var1 + ")");
             this.session.sendMessage(var2);
         } catch (Exception var5) {
             var5.printStackTrace();
@@ -489,6 +504,7 @@ public final class Service {
             var5.writer().writeByte(var2);
             var5.writer().writeByte(var3);
             var5.writer().writeByte(var4);
+            traceMenu("menu(" + var1 + ", " + var2 + ", " + var3 + ", " + var4 + ")");
             this.session.sendMessage(var5);
         } catch (Exception var8) {
             var8.printStackTrace();

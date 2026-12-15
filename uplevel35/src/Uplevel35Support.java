@@ -399,8 +399,9 @@ final class Uplevel35Support {
     /** Luôn có hiệu ứng thức ăn đúng level; thiếu thì lấy từ rương hoặc mua ở trường. */
     boolean ensureFood(Char me) {
         int level = foodLevelFor(me);
-        Char.aHpValue = level;
-        Char.aMpValue = level;
+        // Ngưỡng tự uống (% HP/MP). Từ lv30: HP < 50%, MP < 20%; dưới lv30 giữ như cũ (= bậc thức ăn).
+        Char.aHpValue = me.clevel >= 30 ? 50 : level;
+        Char.aMpValue = me.clevel >= 30 ? 20 : level;
         Char.aFoodValue = level;
         Char.isAHP = !suppressNativeHp;
         Char.isAMP = !suppressNativeMp;

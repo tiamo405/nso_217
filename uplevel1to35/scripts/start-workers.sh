@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Chạy worker uplevel1to35 (nền, nohup).
 #   ./uplevel1to35/scripts/start-workers.sh [--mode 1..6] [--delay giây] [--debug] [--no-proxy] [số_worker...]
-# --mode: lớp chọn ở nhiệm vụ 9 (As20) như uplevel: 1 Kiếm (mặc định), 2..6 = a20t, a20u, a20c, a20d, a20q.
+# --mode: lớp chọn ở nhiệm vụ 9 (As20): 1 Kiếm, 2 Tiêu, 3 Kunai, 4 Cung, 5 Đao, 6 Quạt (hoặc --phai tieu...).
+#         Không truyền thì lấy phái đã lưu lúc build-workers --phai, không có nữa thì Kiếm.
 # --debug: log DEBUG của As35 (giai đoạn lv 25 -> 35).
 # Proxy: có proxy trong proxy-tk.txt (UPLEVEL1TO35_PROXY_FILE) thì worker chia đều theo khối liên tiếp;
 #        file trống thì chạy mạng máy; --no-proxy / UPLEVEL1TO35_PROXY=0 để ép tắt.
@@ -22,7 +23,8 @@ JAVA_XMX=${JAVA_XMX:-36m}
 START_DELAY=${UPLEVEL1TO35_START_DELAY:-3}
 NSO_SERVER=${NSO_SERVER:-$(sed -n 's/^NSO_SERVER=//p' "$SCRIPT_DIR/../../server.conf")}
 SERVER_NAME=${UPLEVEL1TO35_SERVER:-$NSO_SERVER}
-AS20_MODE=${UPLEVEL1TO35_MODE:-1}
+# Thứ tự: --mode > UPLEVEL1TO35_MODE > workers/phai (build-workers --phai) > 1 Kiếm.
+AS20_MODE=${UPLEVEL1TO35_MODE:-$(cat "$PHAI_FILE" 2>/dev/null || echo 1)}
 DEBUG=${UPLEVEL1TO35_DEBUG:-false}
 JAVA_OPTS=${JAVA_OPTS:-}
 # Cờ JVM gọn: heap thật chỉ ~5-20MB, phần RAM còn lại là G1/JIT C2/thread -> SerialGC + C1 giảm RSS
@@ -38,7 +40,7 @@ PROCESS_PER_CHARACTER=${UPLEVEL1TO35_PROCESS_PER_CHARACTER:-true}
 USE_PROXY=${UPLEVEL1TO35_PROXY:-1}
 
 usage() {
-    echo "Usage: $(basename "$0") [--mode 1..6] [--delay seconds] [--debug] [--no-proxy] [worker_number...]"
+    echo "Usage: $(basename "$0") [--mode 1..6 | --phai tieu] [--delay seconds] [--debug] [--no-proxy] [worker_number...]"
 }
 
 args=()
@@ -46,6 +48,7 @@ while (( $# > 0 )); do
     case "$1" in
         --mode) (( $# >= 2 )) || { usage >&2; exit 2; }; AS20_MODE=$2; shift 2 ;;
         --mode=*) AS20_MODE=${1#--mode=}; shift ;;
+        --phai) (( $# >= 2 )) || { usage >&2; exit 2; }; AS20_MODE=$(phai_mode "$2") || { usage >&2; exit 2; }; shift 2 ;;
         --delay) (( $# >= 2 )) || { usage >&2; exit 2; }; START_DELAY=$2; shift 2 ;;
         --delay=*) START_DELAY=${1#--delay=}; shift ;;
         --debug) DEBUG=true; shift ;;

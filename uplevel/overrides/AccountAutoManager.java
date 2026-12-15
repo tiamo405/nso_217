@@ -330,7 +330,7 @@ public final class AccountAutoManager implements Runnable {
         if (mode < 1 || mode > 6) {
             mode = 1;
         }
-        System.out.println("AUTO AS20: mode=" + mode + " requestedClass=kiếm actualClass="
+        System.out.println("AUTO AS20: mode=" + mode + " actualClass="
                 + (me.nClass == null ? "unknown" : me.nClass.name + "#" + me.nClass.classId)
                 + " level=" + me.clevel);
         String stateKey = getCurrentUsername() + "/" + me.cName;

@@ -4064,6 +4064,7 @@ public final class Controller {
                     Char.getMyChar().eff5BuffHp = var1.reader().readShort();
                     Char.getMyChar().eff5BuffMp = var1.reader().readShort();
                     Char.getMyChar().nClass = GameScr.nClasss[var1.reader().readByte()];
+                    if (Boolean.getBoolean("nso.trace.menu")) System.out.println("TRACE CLASS " + System.currentTimeMillis() % 100000 + " " + Char.getMyChar().nClass.name);
                     Char.getMyChar().pPoint = var1.reader().readShort();
                     Char.getMyChar().potential[0] = var1.reader().readShort();
                     Char.getMyChar().potential[1] = var1.reader().readShort();
@@ -4257,6 +4258,7 @@ public final class Controller {
                     Char.getMyChar().potential[3] = var1.reader().readInt();
                     Char.getMyChar().gameAC(61);
                     Char.getMyChar().nClass = GameScr.nClasss[var1.reader().readByte()];
+                    if (Boolean.getBoolean("nso.trace.menu")) System.out.println("TRACE CLASS " + System.currentTimeMillis() % 100000 + " " + Char.getMyChar().nClass.name);
                     Char.getMyChar().sPoint = var1.reader().readShort();
                     Char.getMyChar().pPoint = var1.reader().readShort();
                     Char.getMyChar().vSkill.removeAllElements();
@@ -5083,6 +5085,7 @@ public final class Controller {
                     Char.getMyChar().eff5BuffHp = var1.reader().readShort();
                     Char.getMyChar().eff5BuffMp = var1.reader().readShort();
                     Char.getMyChar().nClass = GameScr.nClasss[var1.reader().readByte()];
+                    if (Boolean.getBoolean("nso.trace.menu")) System.out.println("TRACE CLASS " + System.currentTimeMillis() % 100000 + " " + Char.getMyChar().nClass.name);
                     Char.getMyChar().pPoint = var1.reader().readShort();
                     Char.getMyChar().potential[0] = var1.reader().readShort();
                     Char.getMyChar().potential[1] = var1.reader().readShort();

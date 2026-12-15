@@ -61,3 +61,18 @@ loop_pid() {
     is_worker_pid "$pid" "$worker_dir" || return 1
     printf '%s' "$pid"
 }
+
+# Phái chọn ở nhiệm vụ 9 (build-workers --phai), lưu ở workers/phai = số mode của As20.
+PHAI_FILE="$WORKERS_DIR/phai"
+# phai_mode tieu -> 2. Nhận tên (có/không dấu) hoặc số 1..6.
+phai_mode() {
+    case "${1,,}" in
+        1|kiem|kiếm) echo 1 ;;
+        2|tieu|tiêu|phitieu) echo 2 ;;
+        3|kunai) echo 3 ;;
+        4|cung) echo 4 ;;
+        5|dao|đao) echo 5 ;;
+        6|quat|quạt) echo 6 ;;
+        *) return 1 ;;
+    esac
+}

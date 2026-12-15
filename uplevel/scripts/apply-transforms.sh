@@ -250,8 +250,10 @@ replacement = '''   private static boolean uplevelGiftStarted;
    private static int uplevelGiftUseSlot = -1;
    private static int uplevelGiftUseQuantity;
    private static long uplevelGiftItemLastAction;
-   // Pet Yêu Tinh: dùng sau 215/229 nếu có sẵn trong hành trang, không mua.
-   private static final int UplevelGiftPetItem = 829;
+   // Pet Yêu Tinh: dùng sau 215/229 nếu có sẵn trong hành trang, không mua. Id tùy server (829 hoặc 742):
+   // dùng id nào có trong hành trang.
+   private static final int[] UplevelGiftPetItems = {829, 742};
+   private static int UplevelGiftPetItem = 829;
    private static boolean uplevelGiftPetDone;
    private static boolean uplevelGiftPetSent;
    private static long uplevelGiftPetSentAt;
@@ -262,11 +264,19 @@ replacement = '''   private static boolean uplevelGiftStarted;
 
    private static boolean uplevelPrepareGiftPet(Char me) {
       if (uplevelGiftPetDone) return false;
+      if (!uplevelGiftPetSent) {
+         for (int i = 0; i < UplevelGiftPetItems.length; i++) {
+            if (uplevelGiftBagItem(me, UplevelGiftPetItems[i]) != null) {
+               UplevelGiftPetItem = UplevelGiftPetItems[i];
+               break;
+            }
+         }
+      }
       Item pet = uplevelGiftBagItem(me, UplevelGiftPetItem);
       if (!uplevelGiftPetSent) {
          if (pet == null) {
             uplevelGiftPetDone = true;
-            System.out.println("UPLEVEL GIFT pet missing item=" + UplevelGiftPetItem + "; skip");
+            System.out.println("UPLEVEL GIFT pet missing item=829/742; skip");
             return false;
          }
          uplevelGiftPetSent = true;
@@ -1345,11 +1355,14 @@ insert = '''                            if (Code.fieldAB instanceof As20
                                     && Char.getMyChar().nClass != null && Char.getMyChar().nClass.classId == 0
                                     && Char.getMyChar().clevel >= 10
                                     && Char.getMyChar().npcFocus != null
-                                    && Char.getMyChar().npcFocus.template.npcTemplateId == 9) {
+                                    && Char.getMyChar().npcFocus.template.npcTemplateId >= 9
+                                    && Char.getMyChar().npcFocus.template.npcTemplateId <= 11) {
+                                // Menu chọn phái "Ninja Kiếm | Ninja Phi Tiêu": chọn phái theo -Dnso.as20.mode.
+                                String wantClass = As20.uplevelClassWant();
                                 int swordChoice = -1;
                                 for (int i = 0; i < var195.size(); i++) {
                                     Command option = (Command) var195.elementAt(i);
-                                    if (option.caption != null && option.caption.toLowerCase().contains("kiếm")) {
+                                    if (option.caption != null && option.caption.toLowerCase().contains(wantClass)) {
                                         swordChoice = i;
                                         break;
                                     }

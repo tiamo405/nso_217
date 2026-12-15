@@ -18,6 +18,8 @@ public final class Code implements Runnable {
     public static Auto fieldAB;
     /** Chọn skill nhận điểm kỹ năng; null = skill đang đánh (Auto.fieldAL) như cũ. */
     public static java.util.function.Function<Char, Skill> skillUpTarget;
+    /** Runtime uplevel: thêm vật phẩm Auto được nhặt (đồ cần mặc), null = chỉ theo bộ lọc gốc. */
+    public static java.util.function.Predicate<ItemTemplate> gearPick;
     private static TanSat fieldCC;
     public static Stanima fieldAC;
     public static AutoNvhn fieldAD;
@@ -531,8 +533,10 @@ public final class Code implements Runnable {
 
                         if (var3.pPoint > 0 && (Char.fieldFG || fieldAB instanceof As20)) {
                             // Tỉ lệ 7 Sức mạnh : 2 Thể lực : 1 Chakra; phần dư làm tròn vào Chakra.
-                            int potStr = var3.pPoint * 7 / 10;
-                            int potHp = var3.pPoint * 2 / 10;
+                            // Ninja phi tiêu (classId 2) đánh bằng Chakra: cộng hết vào Chakra.
+                            boolean allMp = var3.nClass != null && var3.nClass.classId == 2;
+                            int potStr = allMp ? 0 : var3.pPoint * 7 / 10;
+                            int potHp = allMp ? 0 : var3.pPoint * 2 / 10;
                             int potMp = var3.pPoint - potStr - potHp;
                             GameScr.fieldAC("Cộng tiềm năng ");
                             if (potStr > 0) {
@@ -1223,6 +1227,9 @@ public final class Code implements Runnable {
     }
 
     public static boolean fieldAA(ItemTemplate var0) {
+        if (gearPick != null && gearPick.test(var0)) {
+            return true;
+        }
         if (fieldAB instanceof As20) {
             if (var0.type == 19) {
                 return true;

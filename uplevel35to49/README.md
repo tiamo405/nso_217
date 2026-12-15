@@ -55,7 +55,7 @@ Không nhận lại nhiệm vụ đang làm, không làm lại bước đã xong
 server** (`ctaskId`, `taskMaint.index`, `taskMaint.count`). Restart / mất kết nối / đổi JVM → đăng nhập lại
 → tiếp tục đúng bước và số lượng (đã chạy thật: dừng ở 46/500, chạy lại tiếp từ 49/500).
 
-## Đồ 3x/4x (`src/Uplevel6xGear.java`, dùng chung với uplevel49to6x)
+## Đồ 3x/4x (`uplevel35/src/Uplevel6xGear.java`, dùng chung mọi runtime uplevel; log `UPLEVEL GEAR`)
 
 Mỗi tick nhiệm vụ 24..32 (`Uplevel49Task.tick`, kể cả lúc levelUp): món đã vào túi xử lý trước, rồi đi nhặt
 đồ 3x/4x hợp level rơi trong bán kính 400 (hành trang còn chỗ). Món vào túi: hỏi giá → 5 yên (không chỉ số) thì bán,
