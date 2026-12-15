@@ -206,7 +206,7 @@ def fill_script_defaults() -> None:
             if f["default"] not in ("", None) or value is None:
                 continue
             path = Path(value)
-            f["default"] = str(path.relative_to(ROOT)) if path.is_absolute() and ROOT in path.parents else value
+            f["default"] = path.relative_to(ROOT).as_posix() if path.is_absolute() and ROOT in path.parents else value
             if f["help"].startswith(("Trống = mặc định script", "Mặc định ")):
                 f["help"] = ""
 
@@ -422,7 +422,8 @@ def run_task(task_id: str, data: dict = Body(...)):
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     log_path = LOG_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}-{task_id}.log"
     # NSO_SERVER chỉ áp cho tiến trình con này; server.conf không bị đổi.
-    env = os.environ | {"NSO_SERVER": server, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
+    env = os.environ | {"NSO_SERVER": server, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8",
+                         "PYTHONUTF8": "1"}  # Windows: log tiếng Việt/emoji không lỗi cp1252
     cmd = [sys.executable, "-u", task["script"], *args]
     log_fh = log_path.open("wb")
     log_fh.write(f"$ NSO_SERVER={server} python3 {' '.join(cmd[2:])}\n\n".encode())
@@ -436,7 +437,7 @@ def run_task(task_id: str, data: dict = Body(...)):
         job_id = max(jobs, default=0) + 1
         jobs[job_id] = {"id": job_id, "task": task_id, "title": task["title"], "server": server,
                         "cmd": "python3 " + " ".join(cmd[2:]), "started": time.time(), "ended": None,
-                        "rc": None, "log": str(log_path.relative_to(ROOT)), "proc": proc,
+                        "rc": None, "log": log_path.relative_to(ROOT).as_posix(), "proc": proc,
                         "patterns": log_patterns(task, values)}
     return {"job": job_view(jobs[job_id])}
 
@@ -463,7 +464,7 @@ def job_files(job: dict) -> list[str]:
     for pattern in job["patterns"]:
         for path in ROOT.glob(pattern):
             if path.is_file() and path.stat().st_mtime >= job["started"] - 2:
-                found.add(str(path.relative_to(ROOT)))
+                found.add(path.relative_to(ROOT).as_posix())  # "/" cả trên Windows
     # luong2 đứng trước luong10; file tổng (không có số) xếp đầu
     return sorted(found, key=lambda n: (bool(re.search(r"\d", Path(n).name)),
                                         [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", Path(n).name)]))

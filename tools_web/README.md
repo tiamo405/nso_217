@@ -2,11 +2,30 @@
 
 Gom các script lẻ vào 1 web: đổi yên qua xu, điểm danh/hoạt động, giftcode, giao dịch (nhận / gửi / lọc lỗi), mở item + bỏ đồ, bỏ đồ, tạo nhân vật, gen file tài khoản.
 
+## Chạy
+
+Mở trình duyệt vào **http://127.0.0.1:8095** sau khi chạy. Tắt web: Ctrl+C. Chỉ listen 127.0.0.1.
+
+**Linux** (chạy từ thư mục nào cũng được):
+
 ```bash
-python3 tools_web/app.py        # http://127.0.0.1:8095  (đổi cổng: TOOLS_WEB_PORT=...)
+pip install fastapi uvicorn      # 1 lần; đã có nếu chạy được web_control
+python3 tools_web/app.py
+TOOLS_WEB_PORT=8096 python3 tools_web/app.py   # đổi cổng
 ```
 
-Cần `fastapi` + `uvicorn` (đã có nếu chạy được web_control). Chỉ listen 127.0.0.1.
+**Windows** (cmd/PowerShell tại thư mục repo, hoặc bấm đúp `tools_web\run.cmd`):
+
+```bat
+py -3 -m pip install fastapi uvicorn
+tools_web\run.cmd
+set TOOLS_WEB_PORT=8096 & tools_web\run.cmd
+```
+
+`run.cmd` dùng `windows\py.cmd` (tự chọn `py -3`/`python`, bật UTF-8). Script con chạy với `PYTHONUTF8=1`
+nên log tiếng Việt/emoji không lỗi mã hóa. Nút Dừng: Linux gửi SIGTERM cả nhóm tiến trình, Windows dùng TerminateProcess.
+
+## Tính năng
 
 - Mỗi chức năng là 1 màn hình, có form tham số, xem trước lệnh tương đương. Giá trị đã điền được nhớ trong trình duyệt.
 - Mặc định các ô lấy thẳng từ argparse của từng script (tiến trình riêng), nên sửa mặc định trong script là web tự theo.
