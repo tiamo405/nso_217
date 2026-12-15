@@ -1,0 +1,514 @@
+#!/usr/bin/env python3
+"""Web gom các script lẻ (đổi yên, hoạt động, giftcode, giao dịch, bỏ đồ, tạo NV, gen acc).
+
+Chạy: python3 tools_web/app.py (cần fastapi + uvicorn như web_control)  ->  http://127.0.0.1:8095
+
+Server: mỗi lần chạy, server đã chọn được truyền cho script qua biến môi trường
+NSO_SERVER của RIÊNG tiến trình đó (server_config.py ưu tiên env). Web KHÔNG ghi
+server.conf, nên nvhn/uplevel vẫn đọc server.conf như cũ. Danh sách server thêm
+trên web lưu ở tools_web/servers.json.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from fastapi import Body, FastAPI
+from fastapi.responses import FileResponse, JSONResponse
+
+ROOT = Path(__file__).resolve().parent.parent
+HERE = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+SERVERS_FILE = HERE / "servers.json"
+SERVER_CONF = ROOT / "server.conf"
+LOG_DIR = ROOT / "log" / "tools_web"
+ADDR_RE = re.compile(r"^[A-Za-z0-9.-]+:\d{1,5}$")
+
+
+def F(name, label, kind="text", arg=None, default="", help="", choices=None, required=False):
+    """kind: csv | int | float | text | check | select. arg=None -> tham số vị trí."""
+    return {"name": name, "label": label, "kind": kind, "arg": arg, "default": default,
+            "help": help, "choices": choices, "required": required}
+
+
+DELAYS = [
+    F("login_delay", "Nghỉ sau đăng nhập (giây)", "float", "--login-delay", help="Trống = mặc định script"),
+    F("character_delay", "Nghỉ giữa 2 nhân vật (giây)", "float", "--character-delay", help="Trống = mặc định script"),
+    F("account_delay", "Nghỉ giữa 2 tài khoản (giây)", "float", "--account-delay", help="Trống = mặc định script"),
+]
+DROP_COMMON = [
+    F("luong", "Số luồng", "int", "--luong", 1),
+    F("max_accounts", "Giới hạn số tài khoản", "int", "--max-accounts", help="0/trống = tất cả"),
+    F("account_delay", "Nghỉ giữa tài khoản (giây)", "float", "--account-delay", help="Mặc định 11"),
+    F("drop_delay", "Nghỉ giữa mỗi item bỏ (giây)", "float", "--drop-delay", help="Mặc định 1"),
+    F("drop_retries", "Số lần thử bỏ mỗi slot", "int", "--drop-retries", help="Mặc định 3"),
+    F("drop_retry_delay", "Nghỉ giữa lần thử bỏ (giây)", "float", "--drop-retry-delay", help="Mặc định 1"),
+    F("ready_delay", "Chờ sau khi vào khu (giây)", "float", "--ready-delay", help="Mặc định 1"),
+    F("login_timeout", "Timeout đăng nhập (giây)", "float", "--login-timeout", help="Mặc định 25"),
+    F("zone_timeout", "Timeout đổi khu (giây)", "float", "--zone-timeout", help="Mặc định 12"),
+    F("throw_timeout", "Timeout bỏ item (giây)", "float", "--throw-timeout", help="Mặc định 8"),
+    F("max_map_steps", "Số bước đi map tối đa", "int", "--max-map-steps", help="Mặc định 25"),
+    F("dry_run", "Dry-run (chỉ đọc bag, không bỏ)", "check", "--dry-run"),
+]
+
+TASKS = [
+    {"id": "doiyen", "group": "Tài nguyên", "title": "Đổi yên qua xu / nhận EXP",
+     "logs": ["{log_dir}/*.log", "{log_file}"],
+     "script": "nhanexp_and_doiyenquaxu.py",
+     "desc": "Đặt trạng thái không nhận EXP theo level, nhận EXP Offline miễn phí và đổi Yên qua Xu.",
+     "fields": [
+         F("csv_file", "File tài khoản", "csv", None, "account-nhanexp_and_doiyenquaxu.csv"),
+         F("luong", "Số luồng", "int", "--luong", 10, required=True),
+         F("exp_mode", "Nhận EXP Offline?", "select", "", "", choices=[["", "Có — nhận EXP rồi đổi yên"], ["--bo-qua-exp", "KHÔNG — chỉ đổi yên qua xu"]],
+           help="Khi nhận EXP: lv ≥ 42 bật 'Không nhận kinh nghiệm', lv < 42 tắt"),
+         F("max_characters", "Số nhân vật/tài khoản (lv giảm dần)", "int", "--max-characters", help="0 = tất cả"),
+         F("max_accounts", "Giới hạn số tài khoản", "int", "--max-accounts", help="0/trống = tất cả"),
+         F("character_name", "Chỉ tên nhân vật", "text", "--character-name"),
+         F("character_index", "Chỉ index nhân vật", "int", "--character-index"),
+         F("retry_attempts", "Số lần retry", "int", "--retry-attempts", help="Trống = mặc định script"),
+         F("retry_delay", "Nghỉ giữa retry (giây)", "float", "--retry-delay", help="Trống = mặc định script"),
+         F("failed_csv", "File lưu tài khoản lỗi", "text", "--failed-csv", help="Trống = <tên input>-failed.csv"),
+         F("log_dir", "Thư mục log từng luồng", "text", "--log-dir", "log/nhanexp_and_doiyenquaxu"),
+         F("log_file", "File log tổng", "text", "--log-file", help="Trống = <tên input>.log"),
+         *DELAYS,
+         F("dry_run", "Dry-run (chỉ xem, không bấm NPC)", "check", "--dry-run"),
+     ]},
+    {"id": "hoatdong", "group": "Tài nguyên", "title": "Điểm danh / Hoạt động",
+     "script": "hoatdong.py",
+     "desc": "Nhận quà Hoạt Động, Điểm Danh, Phúc Lợi và Thư cho mọi nhân vật.",
+     "fields": [
+         F("luong", "Số luồng", "int", None, 10, required=True),
+         F("csv_file", "File tài khoản", "csv", None, "account-hoatdong.csv"),
+         F("max_characters", "Số nhân vật/tài khoản", "int", "--max-characters", help="0/trống = tất cả"),
+         F("max_accounts", "Giới hạn số tài khoản", "int", "--max-accounts", help="0/trống = tất cả"),
+         F("character_index", "Chỉ index nhân vật", "int", "--character-index"),
+         *DELAYS,
+         F("dry_run", "Dry-run (chỉ xem trạng thái)", "check", "--dry-run"),
+     ]},
+    {"id": "giftcode", "group": "Tài nguyên", "title": "Nhận giftcode",
+     "logs": ["log/nhangiftcode/*.log"],
+     "script": "nhangiftcode.py",
+     "desc": "Nhập mã quà cho nhân vật level cao nhất mỗi tài khoản, nhận thư và xóa item rác.",
+     "fields": [
+         F("csv_file", "File tài khoản", "csv", None, "account-giftcode.csv"),
+         F("code", "Mã quà tặng", "text", "--code", "tanthu", required=True),
+         F("luong", "Số luồng", "int", "--luong", 10),
+         F("max_accounts", "Giới hạn số tài khoản", "int", "--max-accounts", help="0/trống = tất cả"),
+         F("thread_delay", "Giãn khởi động giữa luồng (giây)", "float", "--thread-delay", help="Mặc định 2"),
+     ]},
+    {"id": "gd_nhan", "group": "Giao dịch", "title": "1. Bật nhân vật nhận xu",
+     "logs": ["log/giao-dich/*/*-nhan.log", "log/giao-dich/*/nhan-tong.log"],
+     "script": "giaodich_nhan.py",
+     "desc": "Nhân vật đích trong account-gd-nhan.csv (username,password,ingame,idmap,khu) đứng chờ và tự chấp nhận giao dịch. "
+             "Chạy mãi tới khi bấm Dừng. Bật cái này TRƯỚC khi gửi.",
+     "csv_edit": "account-gd-nhan.csv",
+     "fields": []},
+    {"id": "gd_gui", "group": "Giao dịch", "title": "2. Gửi xu",
+     "logs": ["log/giao-dich/*/*-gui.log", "log/giao-dich/*/gui-tong.log"],
+     "script": "giaodich_gui.py",
+     "desc": "Gửi toàn bộ xu của tài khoản trong CSV cho các nhân vật đích (số luồng = số đích trong account-gd-nhan.csv).",
+     "fields": [F("csv_file", "File tài khoản gửi", "csv", None, "account-gd.csv")]},
+    {"id": "gd_loc", "group": "Giao dịch", "title": "3. Lọc tài khoản gửi lỗi",
+     "script": "giaodich_loc_loi.py",
+     "desc": "Đọc log luong*-gui.log, xuất gui-loi-tu-log.csv để chạy gửi lại.",
+     "fields": [
+         F("log_dir", "Thư mục log", "text", None, "log/giao-dich/" + time.strftime("%Y%m%d"), required=True),
+         F("csv_file", "File tài khoản gốc", "csv", None, "account-gd.csv"),
+     ]},
+    {"id": "open_bodo", "group": "Vật phẩm", "title": "Mở item + bỏ đồ ra đất",
+     "script": "open_item_and_bo_do_ra_dat.py",
+     "desc": "Dọn item, mở item cấu hình (item_open.txt) rồi bỏ vật phẩm không khóa ra đất.",
+     "fields": [
+         F("csv_file", "File tài khoản", "csv", None, "account-bodo.csv"),
+         F("map_id", "Map", "int", "--map-id", help="Mặc định 22"),
+         F("zone_id", "Khu", "int", "--zone-id", help="Mặc định 85"),
+         F("max_opens", "Giới hạn số lần mở/tài khoản", "int", "--max-opens", help="0/trống = không giới hạn"),
+         *DROP_COMMON,
+     ]},
+    {"id": "bodo", "group": "Vật phẩm", "title": "Chỉ bỏ đồ ra đất",
+     "script": "bo_do_ra_dat.py",
+     "desc": "Bỏ vật phẩm không khóa ra đất (không mở item).",
+     "fields": [
+         F("csv_file", "File tài khoản", "csv", None, "account-bodo.csv"),
+         F("map_id", "Map", "int", "--map-id", help="Mặc định 69"),
+         F("zone_id", "Khu", "int", "--zone-id", help="Mặc định 22"),
+         *DROP_COMMON,
+     ]},
+    {"id": "tao_nv", "group": "Tài khoản", "title": "Tạo nhân vật",
+     "script": "tao_nhan_vat.py",
+     "desc": "Tạo nhân vật cho tài khoản trắng, tên = số cuối tài khoản đọc thành chữ (namtp7 -> lglinhlinhbay).",
+     "fields": [
+         F("csv_file", "File tài khoản", "csv", None, "account-tao-nv.csv"),
+         F("output", "File kết quả", "text", "--output", "ket-qua-tao-nv.csv"),
+         F("mode", "Chế độ", "select", "", "", choices=[["", "Tạo thật"], ["--check", "Check (đăng nhập, không tạo)"], ["--dry-run", "Dry-run (không đăng nhập)"]]),
+         F("gender", "Giới tính", "select", "--gender", "", choices=[["", "Ngẫu nhiên"], ["0", "Nữ"], ["1", "Nam"]]),
+         F("prefix", "Tiền tố tên", "text", "--prefix", "lg"),
+         F("pad", "Đệm số (chữ số)", "int", "--pad", 3),
+         F("so_nv", "Số nhân vật/tài khoản", "select", "--so-nv", "", choices=[["", "Mặc định script"], ["1", "1"]],
+           help="tao_nhan_vat.py đang để MAX_CHARS = 1; muốn 2-3 nv thì sửa MAX_CHARS trong script"),
+         F("workers", "Số luồng", "int", "--workers", 6),
+         F("delay", "Nghỉ sau mỗi tài khoản (giây)", "float", "--delay", help="Mặc định 2"),
+         F("create_delay", "Nghỉ giữa 2 lần tạo (giây)", "float", "--create-delay", help="Mặc định 1.5"),
+     ]},
+    {"id": "gen_acc", "group": "Tài khoản", "title": "Gen file tài khoản",
+     "builtin": True,
+     "desc": "Sinh CSV username,password. Kiểu đệm: luonghihi001..100; kiểu thường: namtp1..100.",
+     "fields": [
+         F("prefix", "Tiền tố", "text", None, "namtp", required=True),
+         F("style", "Kiểu số", "select", None, "pad", choices=[["pad", "Đệm số 0 (001 … 100)"], ["plain", "Không đệm (1 … 100)"]]),
+         F("width", "Độ dài khi đệm", "int", None, 3),
+         F("start", "Từ số", "int", None, 1, required=True),
+         F("end", "Đến số", "int", None, 100, required=True),
+         F("password", "Mật khẩu", "text", None, "ngan2021", required=True),
+         F("output", "File xuất (trong thư mục gốc)", "csv", None, "account.csv", required=True),
+     ]},
+]
+for _t in TASKS:  # DELAYS/DROP_COMMON dùng chung: tách bản riêng để điền mặc định không lẫn giữa script
+    _t["fields"] = [dict(f) for f in _t["fields"]]
+TASK_BY_ID = {t["id"]: t for t in TASKS}
+
+
+# Chạy trong tiến trình riêng cho từng script: các script import lẫn nhau và ghi đè hằng số của nhau.
+_DUMP_DEFAULTS = """
+import argparse, importlib, json, sys
+from pathlib import Path
+parser = importlib.import_module(sys.argv[1]).build_parser()
+out = {}
+for a in parser._actions:
+    d = a.default
+    if a.option_strings and d is not None and not isinstance(d, bool) and d is not argparse.SUPPRESS:
+        out.update({o: str(d) for o in a.option_strings})
+print(json.dumps(out))
+"""
+
+
+def fill_script_defaults() -> None:
+    """Điền mặc định thật của từng tham số --xxx từ argparse của script (không chép tay)."""
+    for task in TASKS:
+        if not task.get("script"):
+            continue
+        res = subprocess.run([sys.executable, "-c", _DUMP_DEFAULTS, task["script"][:-3]], cwd=ROOT,
+                             capture_output=True, text=True, timeout=30)
+        if res.returncode != 0:  # script không có build_parser (giao dịch)
+            continue
+        by_flag = json.loads(res.stdout.strip().splitlines()[-1])
+        for f in task["fields"]:
+            value = by_flag.get(f["arg"] or "")
+            if f["default"] not in ("", None) or value is None:
+                continue
+            path = Path(value)
+            f["default"] = str(path.relative_to(ROOT)) if path.is_absolute() and ROOT in path.parents else value
+            if f["help"].startswith(("Trống = mặc định script", "Mặc định ")):
+                f["help"] = ""
+
+
+fill_script_defaults()
+
+app = FastAPI(title="NSO Tools")
+jobs: dict[int, dict] = {}
+jobs_lock = threading.Lock()
+
+
+# ---------- server ----------
+def conf_server() -> str:
+    """Server đang dùng trong server.conf (chỉ đọc)."""
+    try:
+        from server_config import DEFAULT_SERVER
+        return DEFAULT_SERVER
+    except Exception:
+        return ""
+
+
+def load_servers() -> list[dict]:
+    if SERVERS_FILE.is_file():
+        return json.loads(SERVERS_FILE.read_text(encoding="utf-8"))
+    # Lần đầu: lấy cả các dòng NSO_SERVER= (kể cả dòng đã comment) trong server.conf
+    found = []
+    if SERVER_CONF.is_file():
+        for m in re.finditer(r"NSO_SERVER=(\S+)", SERVER_CONF.read_text(encoding="utf-8")):
+            if ADDR_RE.match(m.group(1)) and m.group(1) not in found:
+                found.append(m.group(1))
+    return [{"name": a.split(".")[0] if not a[0].isdigit() else a, "addr": a} for a in found]
+
+
+def save_servers(servers: list[dict]) -> None:
+    SERVERS_FILE.write_text(json.dumps(servers, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+# ---------- file ----------
+def safe_root_file(name: str) -> Path:
+    """Chỉ cho phép file nằm trong thư mục gốc repo."""
+    path = (ROOT / name).resolve()
+    if ROOT not in path.parents and path != ROOT:
+        raise ValueError(f"Đường dẫn ngoài thư mục dự án: {name}")
+    return path
+
+
+def csv_rows(path: Path) -> int:
+    try:
+        with path.open(encoding="utf-8", errors="replace") as fh:
+            return max(sum(1 for line in fh if line.strip()) - 1, 0)
+    except OSError:
+        return 0
+
+
+CSV_VIEW_LIMIT = 3000
+EDITABLE_CSV = {t["csv_edit"] for t in TASKS if t.get("csv_edit")}
+
+
+def read_csv_table(path: Path) -> dict:
+    with path.open(encoding="utf-8-sig", newline="") as fh:
+        rows = list(csv.reader(fh))
+    header, body = (rows[0], rows[1:]) if rows else ([], [])
+    return {"header": header, "rows": body[:CSV_VIEW_LIMIT], "total": len(body)}
+
+
+def write_csv_table(path: Path, header: list, rows: list) -> None:
+    """Ghi qua file tạm rồi thay thế để không làm hỏng CSV nếu lỗi giữa chừng."""
+    tmp = path.with_suffix(".csv.tmp")
+    with tmp.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(header)
+        writer.writerows(rows)
+    tmp.replace(path)
+
+
+# ---------- build lệnh ----------
+def build_args(task: dict, values: dict) -> list[str]:
+    positional, options = [], []
+    for f in task["fields"]:
+        raw = values.get(f["name"], "")
+        raw = raw.strip() if isinstance(raw, str) else raw
+        if f["kind"] == "check":
+            if raw in (True, "1", "true", "on"):
+                options.append(f["arg"])
+            continue
+        if raw in ("", None):
+            if f["required"]:
+                raise ValueError(f"Thiếu: {f['label']}")
+            continue
+        raw = str(raw)
+        if f["kind"] == "int":
+            int(raw)
+        elif f["kind"] == "float":
+            float(raw)
+        elif f["kind"] == "select" and raw not in [c[0] for c in f["choices"]]:
+            raise ValueError(f"Giá trị không hợp lệ: {f['label']}")
+        elif f["kind"] == "csv":
+            safe_root_file(raw)
+        if f["arg"] is None:
+            positional.append(raw)
+        elif f["arg"] == "":  # select mà giá trị chính là cờ
+            options.append(raw)
+        else:
+            options += [f["arg"], raw]
+    return positional + options
+
+
+def gen_accounts(values: dict) -> str:
+    prefix = values["prefix"].strip()
+    start, end = int(values["start"]), int(values["end"])
+    width = int(values.get("width") or 0) if values.get("style") == "pad" else 0
+    password = values["password"].strip()
+    out = safe_root_file(values["output"].strip())
+    if not prefix or not password or not re.fullmatch(r"[A-Za-z0-9_]+", prefix):
+        raise ValueError("Tiền tố chỉ gồm chữ/số/_; mật khẩu không được trống")
+    if out.suffix != ".csv":
+        raise ValueError("File xuất phải là .csv")
+    if start < 0 or end < start or end - start > 100000:
+        raise ValueError("Khoảng số không hợp lệ")
+    with out.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(["username", "password"])
+        for i in range(start, end + 1):
+            writer.writerow([f"{prefix}{i:0{width}d}", password])
+    first, last = f"{prefix}{start:0{width}d}", f"{prefix}{end:0{width}d}"
+    return f"Đã ghi {end - start + 1} tài khoản ({first} … {last}) vào {out.name}"
+
+
+def job_view(job: dict) -> dict:
+    proc = job["proc"]
+    if job["rc"] is None and proc.poll() is not None:
+        job["rc"] = proc.returncode
+        job["ended"] = time.time()
+    return {k: job[k] for k in ("id", "task", "title", "server", "cmd", "started", "ended", "rc", "log")} | {
+        "running": job["rc"] is None}
+
+
+# ---------- routes ----------
+def err(message: str, code: int = 400):
+    return JSONResponse({"error": message}, status_code=code)
+
+
+@app.get("/")
+def index():
+    return FileResponse(HERE / "index.html")
+
+
+@app.get("/api/meta")
+def meta():
+    files = sorted(ROOT.glob("*.csv"))
+    return {"tasks": TASKS, "conf_server": conf_server(), "servers": load_servers(),
+            "csv": [{"name": p.name, "rows": csv_rows(p)} for p in files]}
+
+
+@app.get("/api/csv/{name}")
+def get_csv(name: str):
+    try:
+        path = safe_root_file(name)
+    except ValueError as exc:
+        return err(str(exc))
+    if path.suffix != ".csv" or not path.is_file():
+        return err(f"Không có file {name}", 404)
+    return read_csv_table(path) | {"name": path.name, "editable": path.name in EDITABLE_CSV}
+
+
+@app.put("/api/csv/{name}")
+def put_csv(name: str, data: dict = Body(...)):
+    if name not in EDITABLE_CSV:
+        return err("File này không cho sửa trên web")
+    header, rows = data.get("header"), data.get("rows")
+    if not (isinstance(header, list) and header and isinstance(rows, list)
+            and all(isinstance(r, list) and len(r) == len(header) and all(isinstance(c, str) for c in r) for r in rows)):
+        return err("Dữ liệu CSV không hợp lệ")
+    rows = [[c.strip() for c in r] for r in rows if any(c.strip() for c in r)]
+    write_csv_table(safe_root_file(name), [str(h) for h in header], rows)
+    return {"ok": True, "rows": len(rows)}
+
+
+@app.post("/api/servers")
+def add_server(data: dict = Body(...)):
+    addr, name = str(data.get("addr", "")).strip(), str(data.get("name", "")).strip()
+    if not ADDR_RE.match(addr):
+        return err("Server phải dạng host:port")
+    servers = [s for s in load_servers() if s["addr"] != addr]
+    servers.append({"name": name or addr, "addr": addr})
+    save_servers(servers)
+    return {"servers": servers}
+
+
+@app.delete("/api/servers/{addr:path}")
+def del_server(addr):
+    servers = [s for s in load_servers() if s["addr"] != addr]
+    save_servers(servers)
+    return {"servers": servers}
+
+
+@app.post("/api/run/{task_id}")
+def run_task(task_id: str, data: dict = Body(...)):
+    task = TASK_BY_ID.get(task_id)
+    if not task:
+        return err("Không có chức năng này", 404)
+    values = data.get("values", {})
+    try:
+        if task.get("builtin"):
+            return {"message": gen_accounts(values)}
+        server = str(data.get("server", "")).strip()
+        if not ADDR_RE.match(server):
+            raise ValueError("Chưa chọn server hợp lệ (host:port)")
+        args = build_args(task, values)
+    except (ValueError, KeyError) as exc:
+        return err(str(exc))
+
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = LOG_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}-{task_id}.log"
+    # NSO_SERVER chỉ áp cho tiến trình con này; server.conf không bị đổi.
+    env = os.environ | {"NSO_SERVER": server, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
+    cmd = [sys.executable, "-u", task["script"], *args]
+    log_fh = log_path.open("wb")
+    log_fh.write(f"$ NSO_SERVER={server} python3 {' '.join(cmd[2:])}\n\n".encode())
+    log_fh.flush()
+    extra = {"start_new_session": True} if os.name == "posix" else {
+        "creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+    proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=log_fh, stderr=subprocess.STDOUT,
+                            stdin=subprocess.DEVNULL, **extra)
+    log_fh.close()
+    with jobs_lock:
+        job_id = max(jobs, default=0) + 1
+        jobs[job_id] = {"id": job_id, "task": task_id, "title": task["title"], "server": server,
+                        "cmd": "python3 " + " ".join(cmd[2:]), "started": time.time(), "ended": None,
+                        "rc": None, "log": str(log_path.relative_to(ROOT)), "proc": proc,
+                        "patterns": log_patterns(task, values)}
+    return {"job": job_view(jobs[job_id])}
+
+
+@app.get("/api/jobs")
+def list_jobs():
+    with jobs_lock:
+        return {"jobs": [job_view(j) for j in sorted(jobs.values(), key=lambda j: -j["id"])]}
+
+
+def log_patterns(task: dict, values: dict) -> list[str]:
+    defaults = {f["name"]: f["default"] for f in task["fields"]}
+    out = []
+    for pattern in task.get("logs", []):
+        filled = re.sub(r"\{(\w+)\}", lambda m: str(values.get(m.group(1)) or defaults.get(m.group(1)) or ""), pattern)
+        if filled and not filled.startswith("/") and ".." not in filled:
+            out.append(filled)
+    return out
+
+
+def job_files(job: dict) -> list[str]:
+    """File log riêng của script (theo luồng) được ghi trong lúc job chạy."""
+    found = set()
+    for pattern in job["patterns"]:
+        for path in ROOT.glob(pattern):
+            if path.is_file() and path.stat().st_mtime >= job["started"] - 2:
+                found.add(str(path.relative_to(ROOT)))
+    # luong2 đứng trước luong10; file tổng (không có số) xếp đầu
+    return sorted(found, key=lambda n: (bool(re.search(r"\d", Path(n).name)),
+                                        [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", Path(n).name)]))
+
+
+@app.get("/api/jobs/{job_id}/files")
+def list_job_files(job_id: int):
+    job = jobs.get(job_id)
+    if not job:
+        return err("Không có job", 404)
+    return {"files": job_files(job)}
+
+
+@app.get("/api/jobs/{job_id}/log")
+def job_log(job_id: int, offset: int = 0, file: str = ""):
+    job = jobs.get(job_id)
+    if not job:
+        return err("Không có job", 404)
+    if file and file not in job_files(job):
+        return err("File log không thuộc job này", 404)
+    with (ROOT / (file or job["log"])).open("rb") as fh:
+        if offset == 0:  # lần đầu chỉ lấy 200KB cuối
+            fh.seek(0, 2)
+            offset = max(fh.tell() - 200_000, 0)
+        fh.seek(offset)
+        chunk = fh.read(500_000)
+    return {"text": chunk.decode("utf-8", errors="replace"), "offset": offset + len(chunk), "job": job_view(job)}
+
+
+@app.post("/api/jobs/{job_id}/stop")
+def stop_job(job_id: int):
+    job = jobs.get(job_id)
+    if not job:
+        return err("Không có job", 404)
+    proc = job["proc"]
+    if proc.poll() is None:
+        if os.name == "posix":
+            os.killpg(proc.pid, signal.SIGTERM)
+        else:
+            proc.terminate()
+    return {"job": job_view(job)}
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("TOOLS_WEB_PORT", "8095"))
+    print(f"Tools web: http://127.0.0.1:{port}")
+    import uvicorn
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

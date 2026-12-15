@@ -1,0 +1,87 @@
+import csv
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from tools_web import app as web
+
+
+class ToolsWebTest(unittest.TestCase):
+    def test_build_args_positional_flags_and_options(self):
+        args = web.build_args(web.TASK_BY_ID["doiyen"], {
+            "csv_file": "account.csv", "luong": "5", "exp_mode": "--bo-qua-exp",
+            "max_accounts": "", "dry_run": True})
+        self.assertEqual(args, ["account.csv", "--luong", "5", "--bo-qua-exp", "--dry-run"])
+
+    def test_build_args_rejects_bad_values(self):
+        task = web.TASK_BY_ID["doiyen"]
+        with self.assertRaises(ValueError):
+            web.build_args(task, {"luong": ""})  # bắt buộc
+        with self.assertRaises(ValueError):
+            web.build_args(task, {"luong": "abc"})
+        with self.assertRaises(ValueError):
+            web.build_args(task, {"luong": "1", "csv_file": "../../etc/passwd"})
+
+    def test_gen_accounts_two_styles(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(web, "ROOT", Path(tmp).resolve()):
+            base = {"start": "7", "end": "9", "password": "pw", "output": "a.csv"}
+            web.gen_accounts(base | {"prefix": "luonghihi", "style": "pad", "width": "3"})
+            rows = list(csv.reader((Path(tmp) / "a.csv").open()))
+            self.assertEqual(rows[0], ["username", "password"])
+            self.assertEqual([r[0] for r in rows[1:]], ["luonghihi007", "luonghihi008", "luonghihi009"])
+            web.gen_accounts(base | {"prefix": "namtp", "style": "plain", "width": "3"})
+            rows = list(csv.reader((Path(tmp) / "a.csv").open()))
+            self.assertEqual([r[0] for r in rows[1:]], ["namtp7", "namtp8", "namtp9"])
+
+    def test_csv_roundtrip_and_only_editable_file_can_be_saved(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(web, "ROOT", Path(tmp).resolve()):
+            name = "account-gd-nhan.csv"
+            (Path(tmp) / name).write_text("username,password,ingame,idmap,khu\na,1,x,1,20\n", encoding="utf-8")
+            header = ["username", "password", "ingame", "idmap", "khu"]
+            self.assertEqual(web.put_csv(name, {"header": header, "rows": [["b", "2", " y ", "1", "21"], ["", "", "", "", ""]]}), {"ok": True, "rows": 1})
+            data = web.get_csv(name)
+            self.assertEqual(data["rows"], [["b", "2", "y", "1", "21"]])  # dòng trống bị bỏ, ô được strip
+            self.assertTrue(data["editable"])
+            self.assertEqual(web.put_csv("account.csv", {"header": header, "rows": []}).status_code, 400)
+            self.assertEqual(web.put_csv(name, {"header": header, "rows": [["thiếu cột"]]}).status_code, 400)
+
+    def test_every_script_option_is_on_web(self):
+        import importlib
+        skip = {"--host", "--port", "--nhan-exp", "-h"}  # server chọn trên web; --nhan-exp là lựa chọn mặc định
+        for task in web.TASKS:
+            mod = importlib.import_module(task.get("script", "x.py")[:-3]) if task.get("script") else None
+            if not hasattr(mod, "build_parser"):
+                continue
+            on_web = {f["arg"] for f in task["fields"]} | {c[0] for f in task["fields"] for c in (f["choices"] or [])}
+            for action in mod.build_parser()._actions:
+                if action.option_strings and not (set(action.option_strings) & (on_web | skip)):
+                    self.fail(f"{task['script']}: thiếu {action.option_strings[0]} trên web")
+
+    def test_defaults_come_from_each_script(self):
+        def default(task, arg):
+            return next(f["default"] for f in web.TASK_BY_ID[task]["fields"] if f["arg"] == arg)
+        self.assertEqual(default("hoatdong", "--login-delay"), "11.0")
+        self.assertEqual(default("doiyen", "--login-delay"), "3.0")
+        self.assertEqual(default("open_bodo", "--max-accounts"), "0")
+        self.assertEqual(default("bodo", "--map-id"), "69")
+
+    def test_job_files_only_lists_logs_written_during_job(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(web, "ROOT", Path(tmp).resolve()):
+            d = Path(tmp) / "log" / "x"
+            d.mkdir(parents=True)
+            for n in ("luong10.log", "luong2.log", "main.log"):
+                (d / n).write_text("a")
+            old = d / "luong1.log"
+            old.write_text("cu")
+            import os
+            os.utime(old, (0, 0))
+            patterns = web.log_patterns({"logs": ["{log_dir}/*.log", "{log_file}"], "fields": [
+                {"name": "log_dir", "default": "log/x"}, {"name": "log_file", "default": ""}]}, {})
+            self.assertEqual(patterns, ["log/x/*.log"])
+            files = web.job_files({"patterns": patterns, "started": web.time.time()})
+            self.assertEqual(files, ["log/x/main.log", "log/x/luong2.log", "log/x/luong10.log"])
+
+
+if __name__ == "__main__":
+    unittest.main()

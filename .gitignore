@@ -38,3 +38,4 @@ rust/*/run/
 .codex
 .agents
 server.conf
+tools_web/servers.json

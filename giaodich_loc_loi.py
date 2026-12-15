@@ -37,6 +37,9 @@ def failed_usernames(log_dir):
 def main(argv):
     log_dir = Path(argv[0]) if argv else ROOT_DIR / "log" / "giao-dich" / time.strftime("%Y%m%d")
     accounts_csv = Path(argv[1]) if len(argv) > 1 else ROOT_DIR / "account-gd.csv"
+    if not log_dir.is_dir():
+        print(f"❌ Chưa có thư mục log {log_dir} (ngày đó chưa chạy gửi xu?)")
+        return 2
     passwords = dict(read_accounts(accounts_csv))
     failed = failed_usernames(log_dir)
     out = log_dir / "gui-loi-tu-log.csv"
@@ -50,4 +53,4 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    sys.exit(main(sys.argv[1:]))

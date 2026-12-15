@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NSO Tools</title>
+<style>
+  :root { --bg:#111418; --panel:#1a1f26; --line:#2b323c; --text:#e6e9ee; --muted:#8b95a3; --accent:#3b82f6; --ok:#22c55e; --err:#ef4444; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,sans-serif; background:var(--bg); color:var(--text); display:flex; height:100vh; }
+  nav { width:240px; background:var(--panel); border-right:1px solid var(--line); padding:12px; overflow:auto; flex-shrink:0; }
+  nav h1 { font-size:16px; margin:4px 0 12px; }
+  nav .group { color:var(--muted); font-size:12px; text-transform:uppercase; margin:14px 0 4px; }
+  nav button { display:block; width:100%; text-align:left; background:none; border:0; color:var(--text); padding:7px 10px; border-radius:6px; cursor:pointer; font:inherit; }
+  nav button:hover { background:#232a33; }
+  nav button.active { background:var(--accent); }
+  main { flex:1; overflow:auto; padding:18px 24px; }
+  h2 { margin:0 0 4px; }
+  .desc { color:var(--muted); margin:0 0 16px; max-width:820px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:14px; max-width:980px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px 16px; }
+  label { display:block; font-size:13px; color:var(--muted); margin-bottom:3px; }
+  label .req { color:var(--err); }
+  input, select { width:100%; padding:7px 8px; background:#0e1115; color:var(--text); border:1px solid var(--line); border-radius:6px; font:inherit; }
+  input[type=checkbox] { width:auto; margin-right:6px; }
+  .check { display:flex; align-items:center; padding-top:22px; color:var(--text); }
+  .hint { font-size:12px; color:var(--muted); margin-top:2px; }
+  .row { display:flex; gap:8px; align-items:end; flex-wrap:wrap; }
+  .btn { padding:8px 16px; border:0; border-radius:6px; background:var(--accent); color:#fff; cursor:pointer; font:inherit; }
+  .btn.gray { background:#374151; } .btn.red { background:var(--err); } .btn.small { padding:4px 10px; font-size:12px; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  code, pre { font-family:ui-monospace,Consolas,monospace; }
+  .cmd { background:#0e1115; border:1px solid var(--line); border-radius:6px; padding:8px; margin-top:10px; font-size:12px; word-break:break-all; color:#a5d6ff; }
+  pre.log { background:#0b0d10; border:1px solid var(--line); border-radius:6px; padding:10px; height:420px; overflow:auto; white-space:pre-wrap; font-size:12px; margin:8px 0 0; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td, th { padding:5px 6px; border-bottom:1px solid var(--line); text-align:left; }
+  tr.sel { background:#1f2937; } tr { cursor:pointer; }
+  .ok { color:var(--ok); } .err { color:var(--err); } .run { color:#facc15; }
+  .csvwrap { max-height:460px; overflow:auto; border:1px solid var(--line); border-radius:6px; margin-top:8px; }
+  .csvwrap table { font-size:12px; } .csvwrap th { position:sticky; top:0; background:var(--panel); }
+  .csvwrap td { padding:2px 4px; cursor:default; } .csvwrap td input { padding:4px 6px; font-size:12px; }
+  .dirty { color:#facc15; font-weight:600; }
+  .tabs { display:flex; gap:4px; flex-wrap:wrap; margin-top:8px; }
+  .tabs button { background:#232a33; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:4px 10px; cursor:pointer; font-size:12px; }
+  .tabs button.on { background:var(--accent); border-color:var(--accent); }
+  .msg { margin-top:10px; } .warn { color:#facc15; font-size:12px; margin-top:6px; }
+</style>
+</head>
+<body>
+<nav id="nav"><h1>NSO Tools</h1></nav>
+<main>
+  <div id="view"></div>
+  <div class="card" id="jobsCard">
+    <div class="row" style="justify-content:space-between"><b>Đang / đã chạy (chức năng này)</b><button class="btn gray small" onclick="loadJobs()">Làm mới</button></div>
+    <table><thead><tr><th>#</th><th>Chức năng</th><th>Server</th><th>Bắt đầu</th><th>Trạng thái</th><th></th></tr></thead><tbody id="jobs"></tbody></table>
+    <div id="jobDetail"></div>
+  </div>
+</main>
+<script>
+let META = null, current = null, watching = null, logOffset = 0, logTimer = null;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const saved = (id) => JSON.parse(localStorage.getItem('form:' + id) || '{}');
+
+async function api(url, opts = {}) {
+  const r = await fetch(url, {headers:{'Content-Type':'application/json'}, ...opts});
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+async function init() {
+  META = await api('/api/meta');
+  let group = '';
+  for (const t of META.tasks) {
+    if (t.group !== group) { group = t.group; $('#nav').insertAdjacentHTML('beforeend', `<div class="group">${esc(group)}</div>`); }
+    $('#nav').insertAdjacentHTML('beforeend', `<button data-id="${t.id}" onclick="show('${t.id}')">${esc(t.title)}</button>`);
+  }
+  show(location.hash.slice(1) || localStorage.getItem('lastTask') || META.tasks[0].id);
+  window.META_READY = true; loadJobs(); setInterval(loadJobs, 3000);
+}
+
+function serverBlock() {
+  const last = localStorage.getItem('server') || META.conf_server;
+  const list = META.servers.some(s => s.addr === META.conf_server) || !META.conf_server ? META.servers : [{name: 'server.conf', addr: META.conf_server}, ...META.servers];
+  const opts = list.map(s => `<option value="${esc(s.addr)}" ${s.addr === last ? 'selected' : ''}>${esc(s.name)} — ${esc(s.addr)}${s.addr === META.conf_server ? ' (server.conf)' : ''}</option>`).join('');
+  return `<div class="card"><div class="row">
+    <div style="flex:1;min-width:280px"><label>Server chạy lần này</label><select id="server" onchange="localStorage.setItem('server', this.value)">${opts}</select></div>
+    <button class="btn gray" onclick="toggleAdd()">+ Thêm server</button>
+    <button class="btn gray" onclick="delServer()">Xóa</button></div>
+    <div id="addServer" style="display:none" class="row" ><div style="flex:1"><label>Tên</label><input id="sName" placeholder="vd: sv moi"></div>
+      <div style="flex:2"><label>host:port</label><input id="sAddr" placeholder="vd: nsm4.ninjasm.net:14444"></div>
+      <button class="btn" onclick="addServer()">Lưu</button></div>
+    <div class="hint">Server chỉ áp dụng cho lần chạy từ web này. Không sửa server.conf → nvhn / uplevel không bị ảnh hưởng.</div></div>`;
+}
+
+function fieldHtml(f, val) {
+  const id = 'f_' + f.name, req = f.required ? ' <span class="req">*</span>' : '';
+  const hint = f.help ? `<div class="hint">${esc(f.help)}</div>` : '';
+  if (f.kind === 'check') return `<div class="check"><input type="checkbox" id="${id}" ${val ? 'checked' : ''}><label for="${id}" style="margin:0;color:var(--text)">${esc(f.label)}</label></div>`;
+  if (f.kind === 'select') return `<div><label>${esc(f.label)}${req}</label><select id="${id}">${f.choices.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>${hint}</div>`;
+  if (f.kind === 'csv') return `<div><label>${esc(f.label)}${req}</label><div class="row" style="flex-wrap:nowrap"><input id="${id}" list="csvlist" value="${esc(val)}" oninput="csvInfo(this)" onchange="loadCsv(this.value)">
+    <button class="btn gray small" onclick="loadCsv($('#${id}').value)">Xem</button></div><div class="hint" data-csv-hint></div>${hint}</div>`;
+  const type = f.kind === 'int' || f.kind === 'float' ? `type="number" step="${f.kind === 'int' ? 1 : 'any'}"` : '';
+  return `<div><label>${esc(f.label)}${req}</label><input id="${id}" ${type} value="${esc(val)}" placeholder="${esc(f.help)}"></div>`;
+}
+
+function csvInfo(input) {
+  const hit = META.csv.find(c => c.name === input.value.trim());
+  input.parentElement.nextElementSibling.textContent = hit ? `${hit.rows} tài khoản` : 'File chưa có trong thư mục gốc';
+}
+
+function show(id) {
+  if (csvDirty && !confirm('File CSV có thay đổi CHƯA LƯU, rời trang sẽ mất. Tiếp tục?')) { location.hash = current.id; return; }
+  csvDirty = false;
+  current = META.tasks.find(t => t.id === id) || META.tasks[0];
+  // Gen tài khoản không tạo job; trang khác chỉ xem job của chính nó
+  $('#jobsCard').style.display = current.builtin ? 'none' : '';
+  if (watching && watchingTask !== current.id) { watching = null; clearTimeout(logTimer); clearTimeout(filesTimer); $('#jobDetail').innerHTML = ''; }
+  if (window.META_READY) loadJobs();
+  localStorage.setItem('lastTask', current.id); location.hash = current.id;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.id === current.id));
+  const s = saved(current.id);
+  // ô đã lưu mà để trống thì hiện mặc định của script
+  const fields = current.fields.map(f => fieldHtml(f, f.name in s && s[f.name] !== '' ? s[f.name] : f.default)).join('');
+  $('#view').innerHTML = `<h2>${esc(current.title)}</h2><p class="desc">${esc(current.desc)}</p>
+    ${current.builtin ? '' : serverBlock()}
+    <div class="card">${fields ? `<div class="grid">${fields}</div>` : '<div class="hint">Không có tham số.</div>'}
+      <datalist id="csvlist">${META.csv.map(c => `<option value="${esc(c.name)}">${c.rows} tài khoản</option>`).join('')}</datalist>
+      ${current.script ? `<div class="cmd" id="cmdPreview"></div>` : ''}
+      <div class="row" style="margin-top:12px"><button class="btn" onclick="run()">${current.builtin ? 'Tạo file' : 'Chạy'}</button>
+      <button class="btn gray" onclick="resetForm()">Về mặc định</button></div><div class="msg" id="msg"></div></div>
+    <div class="card" id="csvBox"><div class="hint">Bấm "Xem" cạnh ô file để xem nội dung CSV.</div></div>`;
+  document.querySelectorAll('[data-csv-hint]').forEach(h => csvInfo(h.previousElementSibling.querySelector('input')));
+  const firstCsv = current.fields.find(f => f.kind === 'csv');
+  if (current.csv_edit) loadCsv(current.csv_edit); else if (firstCsv) loadCsv($('#f_' + firstCsv.name).value, true);
+  $('#view').oninput = preview; $('#view').onchange = preview; preview();
+}
+
+function values() {
+  const v = {};
+  for (const f of current.fields) { const el = $('#f_' + f.name); v[f.name] = f.kind === 'check' ? el.checked : el.value; }
+  return v;
+}
+
+function preview() {
+  const el = $('#cmdPreview'); if (!el) return;
+  const v = values(), pos = [], opt = [];
+  for (const f of current.fields) {
+    const x = v[f.name];
+    if (f.kind === 'check') { if (x) opt.push(f.arg); continue; }
+    if (x === '' || x == null) continue;
+    if (f.arg === null) pos.push(x); else if (f.arg === '') opt.push(x); else opt.push(f.arg, x);
+  }
+  el.textContent = `python3 ${current.script} ${[...pos, ...opt].join(' ')}`;
+}
+
+function resetForm() { localStorage.removeItem('form:' + current.id); show(current.id); }
+
+async function run() {
+  const v = values(); localStorage.setItem('form:' + current.id, JSON.stringify(v));
+  const msg = $('#msg'); msg.innerHTML = '';
+  if (csvDirty && !confirm(`${current.csv_edit} có thay đổi CHƯA LƯU.\nOK = vẫn chạy với file CŨ trên đĩa, Cancel = quay lại để bấm Lưu.`)) return;
+  if (current.builtin && META.csv.some(c => c.name === v.output.trim()) &&
+      !confirm(`File ${v.output} đã tồn tại và sẽ bị GHI ĐÈ. Tiếp tục?`)) return;
+  try {
+    const server = $('#server')?.value;
+    const r = await api('/api/run/' + current.id, {method:'POST', body: JSON.stringify({values: v, server})});
+    if (r.message) { msg.innerHTML = `<span class="ok">${esc(r.message)}</span>`; META = {...META, ...(await api('/api/meta'))}; loadCsv(v.output); return; }
+    msg.innerHTML = `<span class="ok">Đã chạy job #${r.job.id}</span>`;
+    await loadJobs(); watch(r.job.id);
+  } catch (e) { msg.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+
+// ---------- CSV ----------
+let csvDirty = false, csvHeader = [], csvName = '';
+window.addEventListener('beforeunload', e => { if (csvDirty) e.preventDefault(); });
+
+async function loadCsv(name, quiet = false) {
+  const box = $('#csvBox'); name = (name || '').trim();
+  if (!box || !name) return;
+  if (csvDirty && !confirm('Bỏ các thay đổi chưa lưu và tải lại file?')) return;
+  try {
+    const d = await api('/api/csv/' + encodeURIComponent(name));
+    csvDirty = false; csvHeader = d.header; csvName = d.name;
+    const more = d.total > d.rows.length ? ` (hiện ${d.rows.length} dòng đầu)` : '';
+    const head = `<tr>${d.editable ? '' : '<th>#</th>'}${d.header.map(h => `<th>${esc(h)}</th>`).join('')}${d.editable ? '<th></th>' : ''}</tr>`;
+    const body = d.rows.map((r, i) => d.editable ? rowHtml(r) : `<tr><td class="hint">${i + 1}</td>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+    box.innerHTML = `<div class="row" style="justify-content:space-between"><b>${esc(d.name)} — ${d.total} dòng${more} <span id="csvState"></span></b>
+      <div class="row">${d.editable ? `<button class="btn gray small" onclick="addRow()">+ Thêm dòng</button><button class="btn small" onclick="saveCsv()">Lưu</button>` : ''}
+      <button class="btn gray small" onclick="loadCsv('${esc(d.name)}')">Tải lại</button></div></div>
+      <div class="csvwrap"><table><thead>${head}</thead><tbody id="csvBody">${body}</tbody></table></div>
+      ${d.editable ? '<div class="hint">Sửa trực tiếp trong bảng rồi bấm Lưu. Dòng trống sẽ bị bỏ khi lưu. Dòng thiếu ingame sẽ được script tự đăng nhập lấy tên rồi ghi lại.</div>' : ''}`;
+  } catch (e) { box.innerHTML = quiet ? '<div class="hint">Chưa có file CSV để xem.</div>' : `<span class="err">${esc(e.message)}</span>`; }
+}
+
+function rowHtml(r) {
+  return `<tr>${csvHeader.map((_, i) => `<td><input value="${esc(r[i] ?? '')}" oninput="markDirty(event)"></td>`).join('')}
+    <td><button class="btn red small" onclick="this.closest('tr').remove();markDirty(event)">Xóa</button></td></tr>`;
+}
+function markDirty(e) { e.stopPropagation(); csvDirty = true; $('#csvState').innerHTML = '<span class="dirty">● chưa lưu</span>'; }
+function addRow() { $('#csvBody').insertAdjacentHTML('beforeend', rowHtml([])); csvDirty = true; $('#csvState').innerHTML = '<span class="dirty">● chưa lưu</span>'; }
+
+async function saveCsv() {
+  const rows = [...document.querySelectorAll('#csvBody tr')].map(tr => [...tr.querySelectorAll('input')].map(i => i.value));
+  try {
+    await api('/api/csv/' + encodeURIComponent(csvName), {method:'PUT', body: JSON.stringify({header: csvHeader, rows})});
+    csvDirty = false; await loadCsv(csvName); $('#csvState').innerHTML = '<span class="ok">✓ đã lưu</span>';
+  } catch (e) { alert(e.message); }
+}
+
+async function toggleAdd() { const b = $('#addServer'); b.style.display = b.style.display === 'none' ? 'flex' : 'none'; }
+async function addServer() {
+  try {
+    const r = await api('/api/servers', {method:'POST', body: JSON.stringify({name: $('#sName').value, addr: $('#sAddr').value})});
+    META.servers = r.servers; localStorage.setItem('server', $('#sAddr').value.trim()); show(current.id);
+  } catch (e) { alert(e.message); }
+}
+async function delServer() {
+  const addr = $('#server').value;
+  if (!addr || !confirm(`Xóa ${addr} khỏi danh sách web? (không đụng server.conf)`)) return;
+  META.servers = (await api('/api/servers/' + encodeURIComponent(addr), {method:'DELETE'})).servers; show(current.id);
+}
+
+const fmt = t => t ? new Date(t * 1000).toLocaleString('vi-VN') : '';
+function status(j) { return j.running ? '<span class="run">đang chạy</span>' : j.rc === 0 ? '<span class="ok">xong</span>' : `<span class="err">thoát ${j.rc}</span>`; }
+
+async function loadJobs() {
+  const jobs = (await api('/api/jobs')).jobs.filter(j => j.task === current?.id);
+  $('#jobs').innerHTML = jobs.map(j => `<tr class="${j.id === watching ? 'sel' : ''}" onclick="watch(${j.id}, '${j.task}')"><td>${j.id}</td><td>${esc(j.title)}</td><td>${esc(j.server)}</td><td>${fmt(j.started)}</td><td>${status(j)}</td>
+    <td>${j.running ? `<button class="btn red small" onclick="event.stopPropagation();stop(${j.id})">Dừng</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="hint">Chưa chạy gì.</td></tr>';
+}
+
+let logFile = '', filesTimer = null, watchingTask = null;
+function watch(id, task = current.id) {
+  watching = id; watchingTask = task; logFile = ''; logOffset = 0; clearTimeout(logTimer); clearTimeout(filesTimer);
+  $('#jobDetail').innerHTML = `<div class="cmd" id="jobCmd"></div><div class="tabs" id="logTabs"></div><pre class="log" id="log"></pre>`;
+  loadJobs(); loadFiles(); pollLog();
+}
+
+// Tab log: Console (stdout) + từng file log riêng của script (luongN.log, file tổng)
+async function loadFiles() {
+  const id = watching;
+  try {
+    const {files} = await api(`/api/jobs/${id}/files`);
+    if (id !== watching) return;
+    const label = f => f.split('/').pop().replace(/\.log$/, '');
+    $('#logTabs').innerHTML = [['', 'Console'], ...files.map(f => [f, label(f)])].map(([f, l]) =>
+      `<button class="${f === logFile ? 'on' : ''}" title="${esc(f)}" onclick="pickLog('${esc(f)}')">${esc(l)}</button>`).join('');
+  } catch (e) {}
+  filesTimer = setTimeout(loadFiles, 3000);
+}
+function pickLog(f) {
+  logFile = f; logOffset = 0; clearTimeout(logTimer); $('#log').textContent = '';
+  document.querySelectorAll('#logTabs button').forEach(b => b.classList.toggle('on', b.title === f || (!f && b.textContent === 'Console')));
+  pollLog();
+}
+
+async function pollLog() {
+  const id = watching, file = logFile;
+  try {
+    const r = await api(`/api/jobs/${id}/log?offset=${logOffset}&file=${encodeURIComponent(file)}`);
+    if (id !== watching || file !== logFile) return;
+    const pre = $('#log'), atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+    pre.textContent += r.text; logOffset = r.offset;
+    if (atBottom) pre.scrollTop = pre.scrollHeight;
+    $('#jobCmd').textContent = `#${r.job.id} ${r.job.cmd}   |   server ${r.job.server}   |   log: ${file || r.job.log}`;
+    if (r.job.running || r.text) logTimer = setTimeout(pollLog, 1000);
+  } catch (e) { $('#jobCmd').textContent = e.message; }
+}
+
+async function stop(id) { if (confirm(`Dừng job #${id}?`)) { await api(`/api/jobs/${id}/stop`, {method:'POST'}); setTimeout(loadJobs, 500); } }
+
+init();
+</script>
+</body>
+</html>

@@ -10,7 +10,7 @@ Luồng mỗi tài khoản:
   5. Đóng phiên hành trang, mở phiên mới để nhận thư quà tặng.
   6. Nếu NPC báo đã dùng một lần mà không còn thư, kiểm tra item_open.txt.
 
-Mã quà được đặt tại GIFT_CODE để dễ sửa, không nhận qua command line.
+Mã quà mặc định là GIFT_CODE, đổi tạm 1 lần chạy bằng --code.
 """
 
 import argparse
@@ -658,6 +658,7 @@ def build_parser():
         "--max-accounts", type=int, default=0,
         help="Chỉ chạy N tài khoản đầu tiên; 0 là không giới hạn",
     )
+    parser.add_argument("--code", default=GIFT_CODE, help=f"Mã quà tặng (mặc định: {GIFT_CODE})")
     parser.add_argument(
         "--luong", type=int, default=10,
         help="Số luồng xử lý song song; mặc định 1",
@@ -929,7 +930,12 @@ def process_account(
 
 
 def main(argv=None):
+    global GIFT_CODE
     args = build_parser().parse_args(argv)
+    GIFT_CODE = args.code.strip()
+    if not GIFT_CODE:
+        print("❌ --code không được rỗng")
+        return 2
     if args.max_accounts < 0:
         print("❌ --max-accounts không được âm")
         return 2
