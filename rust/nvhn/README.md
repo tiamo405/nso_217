@@ -58,10 +58,15 @@ Rust hiện tại không còn hỗ trợ Windows 8.1 / Server 2012 R2.
 
 Cài một lần:
 1. [Git for Windows](https://git-scm.com/download/win), và Python 3 (chỉ `status.cmd` cần).
-2. Rust: tải `rustup-init.exe` ở https://rustup.rs, chạy bằng lệnh dưới đây (bản `gnu` không cần Visual Studio),
-   rồi mở lại cửa sổ CMD:
+2. Visual Studio Build Tools có thành phần C++: chạy `rustup-init.exe` (bước 3), khi nó báo thiếu Visual
+   Studio thì chọn `1) Quick install via the Visual Studio Community installer`. Hoặc tự cài bằng lệnh
+   `winget install Microsoft.VisualStudio.2022.BuildTools --override "--passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"`.
+   Bản Rust `gnu` không dùng được: thư viện `windows-sys` cần `dlltool.exe`
+   mà bản đó không kèm (lỗi `error calling dlltool 'dlltool.exe': program not found`).
+3. Rust: tải `rustup-init.exe` ở https://rustup.rs, chạy với cài đặt mặc định (`x86_64-pc-windows-msvc`),
+   rồi mở lại cửa sổ CMD. Máy đã lỡ cài bản `gnu` thì chuyển sang msvc:
    ```cmd
-   rustup-init.exe -y --profile minimal --default-host x86_64-pc-windows-gnu
+   rustup default stable-x86_64-pc-windows-msvc
    ```
 
 | File | Việc |
