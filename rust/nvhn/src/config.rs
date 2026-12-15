@@ -132,6 +132,8 @@ pub struct Opts {
     pub stop_on_nomp: bool,
     /// Keep retrying a waypoint the server refuses, as the Java client does.
     pub no_reroute: bool,
+    /// Walk to the school instead of dying on purpose to reach the save point.
+    pub no_ts_school: bool,
     /// `Char.isAMP`/`aMpValue` and `Char.isAHP`/`aHpValue`: use a potion below N percent.
     /// Off by default, like the Java worker's settings.
     pub auto_mp: Option<i32>,
@@ -179,6 +181,7 @@ nso-nvhn web [tùy chọn]      mở web điều khiển (mặc định http://1
   --stop-after X        roster | game | probe | prepare | extras | tasks:N
   --no-mob-tpl          không gửi requestModTemplate như client Java
   --no-reroute          cổng bị server từ chối thì cứ thử lại mãi như client Java (mặc định: tìm đường khác)
+  --no-ts-school        không tự sát về điểm lưu (mặc định: tự sát khi về trường hoặc khi không tìm được đường)
   --auto-mp N           dùng bình MP khi MP < N% (cài đặt Dùng MP khi còn dưới của Java; mặc định tắt như worker Java)
   --auto-hp N           dùng bình HP khi HP < N% (mặc định tắt như worker Java)
   --echo                in log mọi account ra stdout
@@ -218,6 +221,7 @@ impl Opts {
             kill_after: None,
             stop_on_nomp: false,
             no_reroute: false,
+            no_ts_school: false,
             auto_mp: None,
             auto_hp: None,
             no_view_info: false,
@@ -268,6 +272,7 @@ impl Opts {
                 "--echo" => o.echo = true,
                 "--stop-on-nomp" => o.stop_on_nomp = true,
                 "--no-reroute" => o.no_reroute = true,
+                "--no-ts-school" => o.no_ts_school = true,
                 "--auto-mp" => o.auto_mp = Some(val(&mut i)?.parse().map_err(|_| "--auto-mp không hợp lệ")?),
                 "--auto-hp" => o.auto_hp = Some(val(&mut i)?.parse().map_err(|_| "--auto-hp không hợp lệ")?),
                 "--trace" => o.trace = true,

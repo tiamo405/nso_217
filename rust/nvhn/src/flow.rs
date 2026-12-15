@@ -805,6 +805,11 @@ impl Client {
             lg!(self.log, "AUTO NVHN SKILL: không có bảng kỹ năng, dùng skill hiện tại nếu có charLv={}", lv);
             return;
         };
+        // RUST (khác Java): lv > 55 mà đã học skill bảng index=8 (skill lv50, hồi ~0.35s, đánh 4 quái) thì
+        // dùng nó; còn lại như Java. Skill lv40 hồi 15-21s nên không dùng để đánh quái.
+        if lv > 55 && cls.tpls.len() > 8 && self.use_combat_skill(cls.tpls[8], "skill bảng index=8 (lv50)") {
+            return;
+        }
         if lv >= 30 && cls.tpls.len() > 4 {
             let t = cls.tpls[4];
             if self.use_combat_skill(t, "skill bảng index=4 (thứ 5)") {

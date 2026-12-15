@@ -104,6 +104,8 @@ pub struct Client {
     pub area_refused: bool,
     /// Last time a failed `go()` was logged (one line per 30 s).
     route_fail_log: Option<Instant>,
+    /// Target map of the last on-purpose death (see `go`): one per trip.
+    ts_target: Option<i32>,
 
     // --- Auto base ---
     /// `Auto.fieldAC`: zone the auto last asked for.
@@ -197,6 +199,7 @@ impl Client {
             walk_edge: None,
             area_refused: false,
             route_fail_log: None,
+            ts_target: None,
             zone_target: -1,
             auto_is_human: true,
             t_attack: 0,
@@ -695,8 +698,35 @@ impl Client {
         if !(139..=148).contains(&target) && (139..=148).contains(&self.g.map_id) {
             return self.zone_refresh().await;
         }
+        if self.ts_target.is_some_and(|t| t != target || t == self.g.map_id) {
+            self.ts_target = None;
+        }
+        // RUST (không có trong Java): tự sát (Code.fieldAP) để hồi sinh ở điểm lưu, mỗi chuyến một lần:
+        // về trường của hệ (chính là điểm lưu) cho nhanh, hoặc khi không đi được (vd đứng sau làng Sanzu
+        // map 17 mà ctaskId < 38: bảng chặn cốt truyện cấm vào 17 nên không có đường ra).
+        let can_ts = self.g.map_id != target
+            && self.ts_target != Some(target)
+            && self.g.hp > 0
+            && !route::is_lang_co(self.g.map_id)
+            && !self.sh.opts.no_ts_school;
+        if can_ts && target == route::school_of(self.g.class_id) && !route::is_truong(self.g.map_id) {
+            self.ts_target = Some(target);
+            lg!(self.log, "RUST ROUTE: tự sát ở map {} để về điểm lưu, đích trường map {}", self.g.map_id, target);
+            return self.zone_refresh().await;
+        }
         if self.g.map_id != target {
             if !self.route_to(target).await? {
+                if can_ts && self.g.map_id != target {
+                    self.ts_target = Some(target);
+                    lg!(
+                        self.log,
+                        "RUST ROUTE: không đi được map {} → {} (ctaskId={}), tự sát để về điểm lưu",
+                        self.g.map_id,
+                        target,
+                        self.g.ctask_id
+                    );
+                    return self.zone_refresh().await;
+                }
                 // Java is silent here; a route that keeps failing is otherwise invisible.
                 if self.g.map_id != target && self.route_fail_log.map_or(true, |t| t.elapsed().as_secs() >= 30) {
                     self.route_fail_log = Some(Instant::now());
@@ -787,6 +817,7 @@ impl Client {
         if self.zone_target == pick && self.g.zone_id != pick {
             pick = (pick + 1) % n;
         }
+        lg!(self.log, "RUST ZONE: map {} khu {} hết quái, chuyển sang khu {}", self.g.map_id, self.g.zone_id, pick);
         svc::request_change_zone(&mut self.out, pick, -1);
         self.zone_target = pick;
         self.wait_map().await?;
@@ -1001,7 +1032,8 @@ impl Client {
 
         let stale = match target {
             None => true,
-            Some(m) => m.status == 0 || !Self::tpl_ok(&m, kill) || !Self::boss_ok(m.level_boss, flags),
+            // Status 1 = dying: Java's Mob.update turns it into 0 after 1.2 s, Rust has no animation so it stays 1.
+            Some(m) => m.status <= 1 || m.hp <= 0 || !Self::tpl_ok(&m, kill) || !Self::boss_ok(m.level_boss, flags),
         };
         if stale || self.now() - self.t_attack > 5000 {
             target = self.find_mob(kill, flags).await?;
@@ -1095,13 +1127,9 @@ impl Client {
             }
             if t.typ == 1 || t.typ == 3 {
                 let (tx, ty) = if m.level_boss == 3 { (m.x as i32, m.y as i32) } else { (m.xf as i32, m.yf as i32) };
-                if (self.g.x - tx).abs() > sk.dx as i32 + 30 || (self.g.y - ty).abs() > sk.dy as i32 + 30 {
-                    if m.level_boss == 3 {
-                        self.move_to(m.x as i32, m.y as i32).await?;
-                    } else {
-                        self.g.mob_focus = None;
-                    }
-                    return Ok(());
+                // RUST (khác Java `dx+30`/`dy+30`): đứng cách quái quá 20 ngang/20 dọc thì đánh hụt → đi sát vào rồi đánh.
+                if (self.g.x - tx).abs() > 20 || (self.g.y - ty).abs() > 20 {
+                    self.move_to(tx, ty).await?;
                 }
             }
             let mut ids: Vec<i16> = vec![m.id];
