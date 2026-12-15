@@ -58,10 +58,6 @@ fn main() {
             std::process::exit(if e.is_empty() { 0 } else { 2 });
         }
     };
-    if let Some(w) = runner::java_worker_running() {
-        eprintln!("Đang có worker Java/native chạy ({}). Không chạy song song trên cùng account; dừng.", w);
-        std::process::exit(3);
-    }
     if let Some(w) = rust_instance_running(&opts.run_dir) {
         eprintln!("Đang có một nso-nvhn khác dùng {} ({}). Dừng.", opts.run_dir.display(), w);
         std::process::exit(3);

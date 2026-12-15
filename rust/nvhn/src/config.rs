@@ -117,6 +117,8 @@ pub struct Opts {
     pub delete_items: bool,
     /// Buy the Noel hat when missing (irreversible).
     pub buy_hat: bool,
+    /// Mua Tuần lộc (1000 lượng) ở Goosho -> Cửa hàng khi chưa có; mặc định tắt.
+    pub buy_reindeer: bool,
     /// Before the daily tasks: claim today's "Điểm Danh" reward (not in Java, see `extras.rs`).
     pub checkin: bool,
     /// Before the daily tasks: enter this gift code once per account at Okanechan and
@@ -175,6 +177,7 @@ nso-nvhn web [tùy chọn]      mở web điều khiển (mặc định http://1
   --host H, --port P    (web) địa chỉ nghe, mặc định 127.0.0.1:8090
   --no-delete           không xóa đồ theo delllllllllll.txt
   --no-hat              không mua Mũ Noel
+  --reindeer            mua Tuần lộc (id 742, 1000 lượng, hạn 1 tháng) ở Goosho khi chưa có
   --checkin             trước khi làm NV: nhận quà Điểm Danh hằng ngày (mỗi nhân vật, mỗi ngày 1 lần)
   --gift-code CODE      trước khi làm NV: nhập mã quà tặng ở Okanechan (1 lần mỗi tài khoản, nhân vật
                         level cao nhất) rồi lấy quà trong thư về hành trang; hành trang đầy thì chỉ cảnh báo
@@ -212,6 +215,7 @@ impl Opts {
             max_concurrent: 0,
             delete_items: true,
             buy_hat: true,
+            buy_reindeer: false,
             checkin: false,
             gift_code: String::new(),
             stop_after: StopAfter::Never,
@@ -266,6 +270,7 @@ impl Opts {
                 "--max-concurrent" => o.max_concurrent = val(&mut i)?.parse().map_err(|_| "--max-concurrent không hợp lệ")?,
                 "--no-delete" => o.delete_items = false,
                 "--no-hat" => o.buy_hat = false,
+                "--reindeer" => o.buy_reindeer = true,
                 "--checkin" => o.checkin = true,
                 "--gift-code" => o.gift_code = clean_gift_code(&val(&mut i)?)?,
                 "--no-mob-tpl" => o.request_mob_tpl = false,
@@ -358,7 +363,7 @@ mod tests {
             .collect();
         let o = Opts::parse(&a).unwrap();
         assert_eq!(o.only, vec!["a", "b"]);
-        assert!(!o.delete_items && o.buy_hat);
+        assert!(!o.delete_items && o.buy_hat && !o.buy_reindeer);
         assert_eq!(o.stop_after, StopAfter::Tasks(2));
         assert_eq!(o.kill_after, Some(("u".to_string(), 30)));
         assert_eq!(o.run_dir, PathBuf::from("/x/rust/nvhn/run"));

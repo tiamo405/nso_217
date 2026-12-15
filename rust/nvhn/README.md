@@ -79,8 +79,7 @@ Cài một lần:
 
 `account.csv`, `.env`, `proxy-tk.txt` để ở gốc repo như bản Linux.
 
-Khác Linux: ô RAM/CPU trên web hiện 0 (không có `/proc`). Worker Java (`OptimizedMain`) chỉ được kiểm tra
-một lần lúc script khởi động (qua PowerShell), không kiểm tra lại mỗi lần bấm Chạy trên web như bản Linux.
+Khác Linux: ô RAM/CPU trên web hiện 0 (không có `/proc`).
 Không dùng `--daemon` trên Windows.
 
 ## Web điều khiển
@@ -182,10 +181,12 @@ Cả hai không có trong bot Java: gói -46/-40 lấy từ client mobile 4.1.1 
 
 ## Lưu ý an toàn
 
-- Không chạy cùng lúc với worker Java/native trên cùng tài khoản: tiến trình từ chối bắt đầu khi thấy
-  `OptimizedMain` hoặc `nso-optimized` đang chạy.
+- Không có chốt chặn chạy trùng với worker Java/native: tự tránh chạy cùng tài khoản ở hai nơi (server đá
+  phiên cũ, thao tác mua/chuyển đồ có thể bị cắt giữa chừng).
 - Xoá đồ theo `delllllllllll.txt` và mua Mũ Noel là thao tác không hoàn tác được; tắt bằng `--no-delete`,
   `--no-hat` hoặc trên web.
+- Mua Tuần lộc (id 742, Goosho -> Cửa hàng, 1000 lượng, hạn 1 tháng) mặc định tắt; bật bằng `--reindeer`
+  hoặc trên web. Thiếu lượng thì bỏ qua.
 - `account.csv` và `proxy-tk.txt` chứa mật khẩu thật: không commit. Mật khẩu không bao giờ vào log.
 
 ## Kiểm thử

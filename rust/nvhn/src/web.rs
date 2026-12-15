@@ -260,11 +260,12 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
     let next = runner::next_scheduled(g, now).map(|t| t.to_string()).unwrap_or_else(|| "null".into());
     let _ = write!(
         o,
-        "\"cfg\":{{\"workers\":{},\"stagger_ms\":{},\"delete_items\":{},\"buy_hat\":{},\"checkin\":{},\"gift\":{},\"gift_code\":{},\"use_proxy\":{},\"proxy_use_local\":{},\"watchdog_secs\":{},\"sched_enabled\":{},\"sched_start\":{},\"sched_hours\":{},\"sched_last\":{},\"next_run\":{},\"desired\":{}}},",
+        "\"cfg\":{{\"workers\":{},\"stagger_ms\":{},\"delete_items\":{},\"buy_hat\":{},\"buy_reindeer\":{},\"checkin\":{},\"gift\":{},\"gift_code\":{},\"use_proxy\":{},\"proxy_use_local\":{},\"watchdog_secs\":{},\"sched_enabled\":{},\"sched_start\":{},\"sched_hours\":{},\"sched_last\":{},\"next_run\":{},\"desired\":{}}},",
         g.workers,
         g.stagger_ms,
         g.delete_items,
         g.buy_hat,
+        g.buy_reindeer,
         g.checkin,
         g.gift,
         js(&g.gift_code),

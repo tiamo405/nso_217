@@ -31,6 +31,7 @@ pub struct RunCfg {
     pub stagger_ms: u64,
     pub delete_items: bool,
     pub buy_hat: bool,
+    pub buy_reindeer: bool,
     /// Daily check-in; gift code step (`gift`) with its code.
     pub checkin: bool,
     pub gift: bool,
@@ -54,6 +55,7 @@ impl RunCfg {
             stagger_ms: o.stagger_ms,
             delete_items: o.delete_items,
             buy_hat: o.buy_hat,
+            buy_reindeer: o.buy_reindeer,
             checkin: o.checkin,
             gift: !o.gift_code.is_empty(),
             gift_code: if o.gift_code.is_empty() { "tanthu".to_string() } else { o.gift_code.clone() },
@@ -70,11 +72,12 @@ impl RunCfg {
 
     pub fn encode(&self) -> String {
         format!(
-            "workers={}\nstagger_ms={}\ndelete_items={}\nbuy_hat={}\ncheckin={}\ngift={}\ngift_code={}\nuse_proxy={}\nproxy_use_local={}\nwatchdog_secs={}\nsched_enabled={}\nsched_start={}\nsched_hours={}\nsched_last={}\ndesired={}\n",
+            "workers={}\nstagger_ms={}\ndelete_items={}\nbuy_hat={}\nbuy_reindeer={}\ncheckin={}\ngift={}\ngift_code={}\nuse_proxy={}\nproxy_use_local={}\nwatchdog_secs={}\nsched_enabled={}\nsched_start={}\nsched_hours={}\nsched_last={}\ndesired={}\n",
             self.workers,
             self.stagger_ms,
             self.delete_items,
             self.buy_hat,
+            self.buy_reindeer,
             self.checkin,
             self.gift,
             self.gift_code,
@@ -102,6 +105,7 @@ impl RunCfg {
                 "stagger_ms" => self.stagger_ms = num("Giãn cách")?.min(600_000),
                 "delete_items" => self.delete_items = b(v),
                 "buy_hat" => self.buy_hat = b(v),
+                "buy_reindeer" => self.buy_reindeer = b(v),
                 "checkin" => self.checkin = b(v),
                 "gift" => self.gift = b(v),
                 "gift_code" => self.gift_code = config::clean_gift_code(v)?,
@@ -332,6 +336,7 @@ impl Ctl {
         opts.stagger_ms = self.cfg.stagger_ms;
         opts.delete_items = self.cfg.delete_items;
         opts.buy_hat = self.cfg.buy_hat;
+        opts.buy_reindeer = self.cfg.buy_reindeer;
         opts.checkin = self.cfg.checkin;
         opts.gift_code = if self.cfg.gift { self.cfg.gift_code.clone() } else { String::new() };
         let del_ids = std::fs::read_to_string(opts.root.join("delllllllllll.txt")).map_err(|e| e.to_string()).and_then(|c| config::parse_delete_ids(&c));
@@ -475,26 +480,6 @@ impl Ctl {
     }
 }
 
-/// A Java or native worker would fight this process for the same accounts: the
-/// server kicks the older session. Judged by the program itself, so a shell whose
-/// command line merely mentions the names is not taken for one.
-pub fn java_worker_running() -> Option<String> {
-    let rd = std::fs::read_dir("/proc").ok()?;
-    for e in rd.flatten() {
-        let name = e.file_name();
-        let Some(pid) = name.to_str().filter(|s| s.bytes().all(|b| b.is_ascii_digit())) else { continue };
-        let Ok(cmd) = std::fs::read(format!("/proc/{}/cmdline", pid)) else { continue };
-        let argv0 = cmd.split(|b| *b == 0).next().unwrap_or(&[]);
-        let prog = String::from_utf8_lossy(argv0);
-        let prog = prog.rsplit('/').next().unwrap_or("");
-        let cmd = String::from_utf8_lossy(&cmd).replace('\0', " ");
-        if (prog.starts_with("java") && cmd.contains("OptimizedMain")) || prog.starts_with("nso-optimized") {
-            return Some(format!("pid {}: {}", pid, cmd.chars().take(120).collect::<String>()));
-        }
-    }
-    None
-}
-
 /// Read the proxy file and keep the proxies that reach the game server.
 /// `Ok(indexes of working proxies)`; an empty or missing file is not an error (the
 /// Java script then runs every worker on the machine's network).
@@ -575,11 +560,6 @@ pub async fn check_proxies(h: &Handle) -> Result<String, String> {
 /// * otherwise: run what is not finished and not already running or queued.
 /// * `only`: just these accounts (run again even when finished).
 pub async fn start(h: &Handle, fresh: bool, only: Option<Vec<usize>>, kind: &str) -> Result<String, String> {
-    // (Tests talk to a local scripted server, whatever else runs on the machine.)
-    #[cfg(not(test))]
-    if let Some(w) = java_worker_running() {
-        return Err(format!("Đang có worker Java/native chạy ({}). Không chạy song song trên cùng account.", w));
-    }
     if fresh {
         h.borrow_mut().stop_all("chạy lại từ đầu");
     }
@@ -668,13 +648,14 @@ fn enqueue(h: &Handle, only: Option<Vec<usize>>, kind: &str) -> Result<String, S
             c.run_kind = kind.to_string();
         }
         let msg = format!(
-            "{}: {} tài khoản vào hàng chờ, {} luồng, giãn {} ms, xóa đồ={}, mua mũ={}, điểm danh={}, giftcode={}. {}",
+            "{}: {} tài khoản vào hàng chờ, {} luồng, giãn {} ms, xóa đồ={}, mua mũ={}, tuần lộc={}, điểm danh={}, giftcode={}. {}",
             kind,
             added,
             c.lanes.iter().filter(|l| l.alive).count(),
             stagger,
             c.cfg.delete_items,
             c.cfg.buy_hat,
+            c.cfg.buy_reindeer,
             c.cfg.checkin,
             if c.cfg.gift { c.cfg.gift_code.as_str() } else { "tắt" },
             c.proxy_note

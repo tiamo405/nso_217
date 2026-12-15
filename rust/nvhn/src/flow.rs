@@ -768,6 +768,7 @@ impl Client {
             self.pr_at_okaza = true;
             self.buy_and_use_food().await?;
             self.ensure_noel_hat().await?;
+            self.ensure_reindeer().await?;
             return Ok(());
         }
 
@@ -1026,45 +1027,69 @@ impl Client {
                 }
             }
         };
+        self.ensure_worn("NOEL", "Mũ noel", hat_id, 32, 0, self.sh.opts.buy_hat, "--no-hat").await
+    }
+
+    /// Tuần lộc (742, type 10, hạn 1 tháng) ở Goosho -> Cửa hàng (shop 14), 1000 lượng.
+    async fn ensure_reindeer(&mut self) -> Res<()> {
+        self.ensure_worn("TUAN LOC", "Tuần lộc", 742, 14, 1000, self.sh.opts.buy_reindeer, "--reindeer tắt").await
+    }
+
+    /// Đang dùng -> xong; hành trang/rương có -> dùng; không -> mua ở Goosho shop `shop` rồi dùng.
+    /// `price_luong` > 0: không mua khi thiếu lượng.
+    #[allow(clippy::too_many_arguments)]
+    async fn ensure_worn(&mut self, tag: &str, name: &str, hat_id: i32, shop: i8, price_luong: i32, buy: bool, off: &str) -> Res<()> {
+        let d = self.g.data.clone().unwrap();
+        let gender = self.g.gender;
         if let Some(b) = self.g.body_find(hat_id) {
-            lg!(self.log, "AUTO NVHN NOEL: Mũ noel đang được sử dụng id={} bodyIndex={}, không mua", hat_id, b);
+            lg!(self.log, "AUTO NVHN {}: {} đang được sử dụng id={} bodyIndex={}, không mua", tag, name, hat_id, b);
             return Ok(());
         }
         let mut hat = self.g.bag_find(hat_id);
         if let Some(i) = hat {
-            lg!(self.log, "AUTO NVHN NOEL: đã có Mũ noel trong hành trang id={} bagIndex={}, không mua", hat_id, i);
+            lg!(self.log, "AUTO NVHN {}: đã có {} trong hành trang id={} bagIndex={}, không mua", tag, name, hat_id, i);
         }
         if hat.is_none() {
             self.refresh_box().await?;
             if let Some(bi) = self.g.box_find(hat_id) {
-                lg!(self.log, "AUTO NVHN NOEL: tìm thấy Mũ noel trong rương, boxIndex={}", bi);
+                lg!(self.log, "AUTO NVHN {}: tìm thấy {} trong rương, boxIndex={}", tag, name, bi);
                 svc::item_box_to_bag(&mut self.out, bi as i32);
                 self.poll_until(2000, |c| c.g.bag_find(hat_id).is_some()).await?;
                 hat = self.g.bag_find(hat_id);
             }
         }
         if hat.is_none() {
-            if !self.sh.opts.buy_hat {
-                lg!(self.log, "AUTO NVHN NOEL: [--no-hat] chưa có Mũ noel id={}, không mua", hat_id);
+            if !buy {
+                lg!(self.log, "AUTO NVHN {}: [{}] chưa có {} id={}, không mua", tag, off, name, hat_id);
                 return Ok(());
             }
-            self.g.fashion = None;
-            self.npc_menu(30, 0, 0).await?;
-            svc::request_item(&mut self.out, 32);
-            self.poll_until(4000, |c| c.g.fashion.is_some()).await?;
-            let shop = self.g.fashion.as_ref().and_then(|f| f.iter().find(|e| e.1 as i32 == hat_id).copied());
-            let Some((shop_index, _)) = shop else {
-                lg!(self.log, "AUTO NVHN NOEL: không tìm thấy Mũ noel id={} trong shop thời trang Goosho", hat_id);
+            if self.g.luong < price_luong {
+                lg!(self.log, "AUTO NVHN {}: thiếu lượng mua {} id={} luong={} cần={}", tag, name, hat_id, self.g.luong, price_luong);
+                return Ok(());
+            }
+            self.g.shop = None;
+            if !self.npc_menu(30, 0, 0).await? {
+                lg!(self.log, "AUTO NVHN {}: không thấy NPC Goosho ở map {}, không mua {}", tag, self.g.map_id, name);
+                return Ok(());
+            }
+            svc::request_item(&mut self.out, shop as i32);
+            self.poll_until(4000, |c| matches!(&c.g.shop, Some((t, _)) if *t == shop)).await?;
+            let found = match &self.g.shop {
+                Some((t, v)) if *t == shop => v.iter().find(|e| e.1 as i32 == hat_id).copied(),
+                _ => None,
+            };
+            let Some((shop_index, _)) = found else {
+                lg!(self.log, "AUTO NVHN {}: không tìm thấy {} id={} trong shop {} Goosho (đã tải={})", tag, name, hat_id, shop, self.g.shop.is_some());
                 return Ok(());
             };
-            lg!(self.log, "AUTO NVHN NOEL: mua Mũ noel id={} shopIndex={} gender={}", hat_id, shop_index, gender);
-            svc::buy_item(&mut self.out, 32, shop_index as i32, 1);
-            self.sleep(1500).await?;
+            lg!(self.log, "AUTO NVHN {}: mua {} id={} shop={} shopIndex={} gender={} luong={}", tag, name, hat_id, shop, shop_index, gender, self.g.luong);
+            svc::buy_item(&mut self.out, shop as i32, shop_index as i32, 1);
+            self.poll_until(3000, |c| c.g.bag_find(hat_id).is_some()).await?;
             hat = self.g.bag_find(hat_id);
             if hat.is_none() {
                 self.refresh_box().await?;
                 if let Some(bi) = self.g.box_find(hat_id) {
-                    lg!(self.log, "AUTO NVHN NOEL: lấy Mũ noel mới mua từ rương, boxIndex={}", bi);
+                    lg!(self.log, "AUTO NVHN {}: lấy {} mới mua từ rương, boxIndex={}", tag, name, bi);
                     svc::item_box_to_bag(&mut self.out, bi as i32);
                     self.poll_until(2500, |c| c.g.bag_find(hat_id).is_some()).await?;
                     hat = self.g.bag_find(hat_id);
@@ -1072,14 +1097,16 @@ impl Client {
             }
         }
         let Some(bi) = hat else {
-            lg!(self.log, "AUTO NVHN NOEL: chưa lấy được Mũ noel id={} vào hành trang", hat_id);
+            lg!(self.log, "AUTO NVHN {}: chưa lấy được {} id={} vào hành trang luong={}", tag, name, hat_id, self.g.luong);
             return Ok(());
         };
         let it = self.g.bag[bi].unwrap();
         let t = d.item(hat_id as i16).copied().unwrap_or_default();
         lg!(
             self.log,
-            "AUTO NVHN NOEL: sử dụng Mũ noel id={} bagIndex={} maskPart={} type={} itemGender={} charGender={} requiredLv={} charLv={} locked={}",
+            "AUTO NVHN {}: sử dụng {} id={} bagIndex={} part={} type={} itemGender={} charGender={} requiredLv={} charLv={} locked={}",
+            tag,
+            name,
             hat_id,
             bi,
             t.part,
@@ -1097,7 +1124,8 @@ impl Client {
         let consumed = self.g.bag.get(bi).map(|s| s.is_none()).unwrap_or(true);
         lg!(
             self.log,
-            "AUTO NVHN NOEL: xác nhận sử dụng={} maskPart=-1 expectedPart={} itemRoiTui={}",
+            "AUTO NVHN {}: xác nhận sử dụng={} expectedPart={} itemRoiTui={}",
+            tag,
             active || consumed,
             t.part,
             consumed

@@ -60,17 +60,6 @@ nvhn_kill() {
     if ((NVHN_WIN)); then taskkill //F //PID "$1" >/dev/null; else kill "$1"; fi
 }
 
-# Windows: binary không đọc được /proc nên không tự thấy worker Java (OptimizedMain); kiểm tra ở đây.
-nvhn_check_java() {
-    ((NVHN_WIN)) || return 0
-    local found
-    found=$(powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='java.exe' or Name='javaw.exe'\" | Where-Object { \$_.CommandLine -match 'OptimizedMain' } | ForEach-Object { \$_.ProcessId }" 2>/dev/null | tr -d '\r')
-    if [[ -n "$found" ]]; then
-        echo "Worker Java (OptimizedMain) đang chạy, PID: $found. Dừng nó trước (optimized-runtime/windows/stop.bat)." >&2
-        exit 1
-    fi
-}
-
 nvhn_ensure_built() {
     if [[ ! -x "$NVHN_BIN" ]]; then
         echo "Chưa có $NVHN_BIN, đang build..." >&2

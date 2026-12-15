@@ -184,7 +184,8 @@ pub struct Game {
     pub bag: Vec<Option<Item>>,
     pub body: [Option<Item>; 32],
     pub boxx: Option<Vec<Option<Item>>>,
-    pub fashion: Option<Vec<(u8, i16)>>,
+    /// Last shop list received: (shop type, [(shopIndex, item id)]).
+    pub shop: Option<(i8, Vec<(u8, i16)>)>,
     pub effs: Vec<Eff>,
     /// Last answer to `svc::view_info` for this character, and how many came.
     pub info: Option<CharInfo>,
@@ -312,7 +313,7 @@ impl Game {
             bag: Vec::new(),
             body: [None; 32],
             boxx: None,
-            fashion: None,
+            shop: None,
             effs: Vec::new(),
             info: None,
             info_seq: 0,
@@ -1285,14 +1286,15 @@ impl Game {
                 res?;
             }
             33 => {
-                // Shop list (1224-1498); only the fashion shop (32) is used.
-                if r.i8()? == 32 {
+                // Shop list (1224-1498); used for Goosho shops 14 (Cửa hàng) and 32 (Thời trang).
+                let typ = r.i8()?;
+                if typ == 14 || typ == 32 {
                     let n = r.i8()?;
                     let mut v = Vec::with_capacity(n.max(0) as usize);
                     for _ in 0..n {
                         v.push((r.u8()?, r.i16()?));
                     }
-                    self.fashion = Some(v);
+                    self.shop = Some((typ, v));
                     self.sig |= SIG_ANY;
                 }
             }
