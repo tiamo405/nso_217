@@ -82,6 +82,19 @@ class ToolsWebTest(unittest.TestCase):
             files = web.job_files({"patterns": patterns, "started": web.time.time()})
             self.assertEqual(files, ["log/x/main.log", "log/x/luong2.log", "log/x/luong10.log"])
 
+    def test_items_list_only_passed_when_changed_and_source_file_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(web, "ROOT", Path(tmp).resolve()), \
+                mock.patch.object(web, "LOG_DIR", Path(tmp).resolve() / "log"):
+            (Path(tmp) / "item_open.txt").write_text("1066;1067", encoding="utf-8")
+            task = {"fields": [web.F("open_items", "Mở", "items", "--open-items-file") | {"file": "item_open.txt"}]}
+            self.assertEqual(web.build_args(task, {"open_items": "1067\n1066"}, "t"), [])
+            args = web.build_args(task, {"open_items": "1066, 999"}, "t")
+            self.assertEqual(args, ["--open-items-file", "log/t-open_items.txt"])
+            self.assertEqual((Path(tmp) / args[1]).read_text(), "999;1066")
+            self.assertEqual((Path(tmp) / "item_open.txt").read_text(), "1066;1067")
+            with self.assertRaises(ValueError):
+                web.build_args(task, {"open_items": "1066; rm -rf"}, "t")
+
 
 if __name__ == "__main__":
     unittest.main()

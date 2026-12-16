@@ -46,6 +46,15 @@ DEFAULT_DROP_DELAY = 1.0 # Thời gian nghỉ giữa mỗi item bỏ ra đất (
 USE_SETTLE_DELAY = 0.8 # Thời gian chờ server gửi packet quantity sau khi dùng item (giây)
 DEFAULT_DROP_RETRIES = 3
 DEFAULT_DROP_RETRY_DELAY = 1.0
+BAG_FULL_PHRASES = (
+    "hành trang không đủ chỗ", "hành trang đầy", "không đủ chỗ trong hành trang",
+    "túi đồ không đủ chỗ", "rương đầy", "chật rương",
+)
+
+
+def is_bag_full_message(text: str) -> bool:
+    text = text.casefold()
+    return any(phrase in text for phrase in BAG_FULL_PHRASES)
 
 
 def _load_inventory_module():
@@ -108,6 +117,7 @@ class DropItemClient(_INVENTORY_MODULE.NSOClient):
 
     def __init__(self, host: str, port: int):
         super().__init__(host, port)
+        self.bag_full = False  # lần dùng item gần nhất bị server báo đầy hành trang
 
         # Tái sử dụng parser map của client mobile; protocol packet map giống
         # nhau, còn parser hành trang lấy từ del-item-hanhtrang.py để tránh
@@ -316,6 +326,7 @@ class DropItemClient(_INVENTORY_MODULE.NSOClient):
         if item is None:
             return False
         previous_quantity = item.quantity
+        self.bag_full = False
         message = _INVENTORY_MODULE.NSOMessage(self.CMD_USE_ITEM)
         message.write_byte(slot)
         self.send(message)
@@ -333,12 +344,16 @@ class DropItemClient(_INVENTORY_MODULE.NSOClient):
                 if settle_deadline and time.time() >= settle_deadline:
                     break
                 continue
-            if command == self.CMD_SERVER_ERROR and data:
-                print(
-                    f"      ❌ Server từ chối dùng slot {slot}: "
-                    f"{self._read_server_error(data)}"
-                )
-                return False
+            if command in (self.CMD_SERVER_ERROR, -24) and data:
+                text = self._read_server_error(data)
+                if is_bag_full_message(text):
+                    print(f"      ⚠️ Hành trang đầy khi mở slot {slot}: {text}")
+                    self.bag_full = True
+                    return False
+                if command == self.CMD_SERVER_ERROR:
+                    print(f"      ❌ Server từ chối dùng slot {slot}: {text}")
+                    return False
+                continue
             if not data:
                 continue
             if command == self.CMD_USE_ITEM:
@@ -423,6 +438,30 @@ def sell_configured_items(
     return len(targets), sold, failed
 
 
+def free_bag_space(client: DropItemClient, keep_slots: set, item_ids) -> int:
+    """Xóa (lệnh 14) đồ khóa MỚI nhận từ việc mở để có chỗ mở tiếp.
+
+    Chỉ đụng slot trống lúc bắt đầu mở (keep_slots là slot đã có đồ từ trước),
+    không xóa item cần mở. Đồ không khóa đã được bỏ đất sau mỗi lần mở.
+    """
+    targets = [
+        item for item in client.bag
+        if item is not None and item.index not in keep_slots
+        and item.template_id not in item_ids
+    ]
+    freed = 0
+    for item in sorted(targets, key=lambda value: value.index, reverse=True):
+        print(
+            f"      🗑️ Xóa để mở tiếp slot={item.index:02d} | id={item.template_id} | "
+            f"{item.name} | số lượng={item.quantity} | khóa={item.is_lock}"
+        )
+        if client.sell_item(item.index, item.quantity):
+            freed += 1
+        else:
+            print(f"      ❌ Xóa thất bại slot={item.index:02d}")
+    return freed
+
+
 def open_and_drop_items(
     client: DropItemClient,
     username: str,
@@ -432,6 +471,8 @@ def open_and_drop_items(
 ) -> DropResult:
     """Mở từng item một, rồi bỏ item không khóa trước khi mở tiếp."""
     result = DropResult()
+    # Slot đã có đồ trước khi mở: không bao giờ xóa khi dọn chỗ vì đầy túi.
+    keep_slots = {item.index for item in client.bag if item is not None}
 
     while True:
         if args.max_opens and result.used >= args.max_opens:
@@ -483,7 +524,13 @@ def open_and_drop_items(
             f"    🧰 Mở 1 item slot={source.index:02d} | "
             f"id={source.template_id} | số lượng trước={source.quantity}"
         )
+        if None not in client.bag and free_bag_space(client, keep_slots, item_ids):
+            continue  # túi kín sẵn: dọn rồi tính lại slot item cần mở
         if not client.use_item_once(source.index):
+            if client.bag_full and free_bag_space(client, keep_slots, item_ids):
+                continue  # đã có chỗ, mở lại
+            if client.bag_full:
+                print("      ❌ Hành trang đầy, không còn đồ mới nào để xóa")
             result.use_failed += 1
             result.failed += 1
             print(f"      ❌ Không xác nhận được mở slot={source.index:02d}")
@@ -741,11 +788,18 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Di chuyển/đọc bag nhưng không bán, dùng hoặc bỏ item",
     )
+    parser.add_argument("--sell-items-file", type=Path, default=DEFAULT_SELL_ITEMS_FILE,
+                        help="File ID item cần bán/xóa (mặc định: delllllllllll.txt)")
+    parser.add_argument("--open-items-file", type=Path, default=DEFAULT_OPEN_ITEMS_FILE,
+                        help="File ID item cần mở (mặc định: item_open.txt)")
     return parser
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    global DEFAULT_SELL_ITEMS_FILE, DEFAULT_OPEN_ITEMS_FILE
     args = build_parser().parse_args(argv)
+    # Tên file còn dùng trong log ở nhiều hàm nên gán lại biến module (1 tiến trình / 1 lần chạy).
+    DEFAULT_SELL_ITEMS_FILE, DEFAULT_OPEN_ITEMS_FILE = args.sell_items_file, args.open_items_file
     if not args.csv_file.is_file():
         print(f"❌ Không tìm thấy CSV: {args.csv_file}")
         return 2

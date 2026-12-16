@@ -561,11 +561,15 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Di chuyển/đọc bag nhưng không bỏ item",
     )
+    parser.add_argument("--permanent-items-file", type=Path, default=DEFAULT_PERMANENT_ITEMS_FILE,
+                        help="File ID item chỉ bỏ khi vĩnh viễn, có hạn thì giữ (mặc định: item_vinh_vien.txt)")
     return parser
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    global DEFAULT_PERMANENT_ITEMS_FILE
     args = build_parser().parse_args(argv)
+    DEFAULT_PERMANENT_ITEMS_FILE = args.permanent_items_file  # tên file còn dùng trong log
     if not args.csv_file.is_file():
         print(f"❌ Không tìm thấy CSV: {args.csv_file}")
         return 2

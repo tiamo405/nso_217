@@ -35,11 +35,13 @@ ADDR_RE = re.compile(r"^[A-Za-z0-9.-]+:\d{1,5}$")
 
 
 def F(name, label, kind="text", arg=None, default="", help="", choices=None, required=False):
-    """kind: csv | int | float | text | check | select. arg=None -> tham số vị trí."""
+    """kind: csv | int | float | text | check | select | items. arg=None -> tham số vị trí.
+    items: danh sách ID item, mặc định = nội dung file của tham số; sửa trên web chỉ áp cho lần chạy đó."""
     return {"name": name, "label": label, "kind": kind, "arg": arg, "default": default,
             "help": help, "choices": choices, "required": required}
 
 
+ITEMS_HELP = "Sửa ở đây chỉ áp cho lần chạy này, file gốc không đổi"
 DELAYS = [
     F("login_delay", "Nghỉ sau đăng nhập (giây)", "float", "--login-delay", help="Trống = mặc định script"),
     F("character_delay", "Nghỉ giữa 2 nhân vật (giây)", "float", "--character-delay", help="Trống = mặc định script"),
@@ -126,21 +128,27 @@ TASKS = [
      ]},
     {"id": "open_bodo", "group": "Vật phẩm", "title": "Mở item + bỏ đồ ra đất",
      "script": "open_item_and_bo_do_ra_dat.py",
-     "desc": "Dọn item, mở item cấu hình (item_open.txt) rồi bỏ vật phẩm không khóa ra đất.",
+     "desc": "1) BÁN/xóa item trong danh sách bán (lệnh 14). 2) Đi tới Map/Khu bỏ đồ. "
+             "3) Mở từng item trong danh sách mở; sau MỖI lần mở bỏ TOÀN BỘ đồ không khóa ra đất "
+             "(đồ khóa giữ lại). Nếu hành trang đầy thì xóa đồ mới nhận từ việc mở (đồ có sẵn trong túi "
+             "từ trước không đụng) rồi mở tiếp.",
      "fields": [
          F("csv_file", "File tài khoản", "csv", None, "account-bodo.csv"),
-         F("map_id", "Map", "int", "--map-id", help="Mặc định 22"),
-         F("zone_id", "Khu", "int", "--zone-id", help="Mặc định 85"),
+         F("sell_items", "ID item BÁN/xóa trước khi mở", "items", "--sell-items-file", help=ITEMS_HELP),
+         F("open_items", "ID item cần MỞ", "items", "--open-items-file", help=ITEMS_HELP),
+         F("map_id", "Map bỏ đồ ra đất", "int", "--map-id", help="Mặc định 22"),
+         F("zone_id", "Khu bỏ đồ ra đất", "int", "--zone-id", help="Mặc định 85"),
          F("max_opens", "Giới hạn số lần mở/tài khoản", "int", "--max-opens", help="0/trống = không giới hạn"),
          *DROP_COMMON,
      ]},
     {"id": "bodo", "group": "Vật phẩm", "title": "Chỉ bỏ đồ ra đất",
      "script": "bo_do_ra_dat.py",
-     "desc": "Bỏ vật phẩm không khóa ra đất (không mở item).",
+     "desc": "Bỏ vật phẩm không khóa ra đất (không mở item, không bán).",
      "fields": [
          F("csv_file", "File tài khoản", "csv", None, "account-bodo.csv"),
-         F("map_id", "Map", "int", "--map-id", help="Mặc định 69"),
-         F("zone_id", "Khu", "int", "--zone-id", help="Mặc định 22"),
+         F("permanent_items", "ID item chỉ bỏ khi VĨNH VIỄN (có hạn thì giữ)", "items", "--permanent-items-file", help=ITEMS_HELP),
+         F("map_id", "Map bỏ đồ ra đất", "int", "--map-id", help="Mặc định 69"),
+         F("zone_id", "Khu bỏ đồ ra đất", "int", "--zone-id", help="Mặc định 22"),
          *DROP_COMMON,
      ]},
     {"id": "tao_nv", "group": "Tài khoản", "title": "Tạo nhân vật",
@@ -212,6 +220,19 @@ def fill_script_defaults() -> None:
 
 
 fill_script_defaults()
+for _t in TASKS:
+    for _f in _t["fields"]:
+        if _f["kind"] == "items":
+            _f["file"] = _f["default"]  # đường file gốc; default thật = nội dung file, đọc mỗi lần /api/meta
+
+
+def item_ids(text: str) -> set[str]:
+    return set(re.findall(r"\d+", text))
+
+
+def items_text(f: dict) -> str:
+    path = ROOT / f["file"]
+    return path.read_text(encoding="utf-8").strip() if path.is_file() else ""
 
 app = FastAPI(title="NSO Tools")
 jobs: dict[int, dict] = {}
@@ -283,11 +304,21 @@ def write_csv_table(path: Path, header: list, rows: list) -> None:
 
 
 # ---------- build lệnh ----------
-def build_args(task: dict, values: dict) -> list[str]:
+def build_args(task: dict, values: dict, run_tag: str = "") -> list[str]:
     positional, options = [], []
     for f in task["fields"]:
         raw = values.get(f["name"], "")
         raw = raw.strip() if isinstance(raw, str) else raw
+        if f["kind"] == "items":
+            raw = str(raw or "")
+            if not re.fullmatch(r"[\d\s,;]*", raw):
+                raise ValueError(f"{f['label']}: chỉ gồm số ID, ngăn cách bằng ; , dấu cách hoặc xuống dòng")
+            if item_ids(raw) != item_ids(items_text(f)):  # giống file gốc thì để script đọc file gốc
+                LOG_DIR.mkdir(parents=True, exist_ok=True)
+                tmp = LOG_DIR / f"{run_tag or time.strftime('%Y%m%d-%H%M%S')}-{f['name']}.txt"
+                tmp.write_text(";".join(sorted(item_ids(raw), key=int)), encoding="utf-8")
+                options += [f["arg"], tmp.relative_to(ROOT).as_posix()]
+            continue
         if f["kind"] == "check":
             if raw in (True, "1", "true", "on"):
                 options.append(f["arg"])
@@ -357,7 +388,9 @@ def index():
 @app.get("/api/meta")
 def meta():
     files = sorted(ROOT.glob("*.csv"))
-    return {"tasks": TASKS, "conf_server": conf_server(), "servers": load_servers(),
+    tasks = [t | {"fields": [f | {"default": items_text(f)} if f["kind"] == "items" else f for f in t["fields"]]}
+             for t in TASKS]
+    return {"tasks": tasks, "conf_server": conf_server(), "servers": load_servers(),
             "csv": [{"name": p.name, "rows": csv_rows(p)} for p in files]}
 
 
@@ -415,12 +448,13 @@ def run_task(task_id: str, data: dict = Body(...)):
         server = str(data.get("server", "")).strip()
         if not ADDR_RE.match(server):
             raise ValueError("Chưa chọn server hợp lệ (host:port)")
-        args = build_args(task, values)
+        run_tag = f"{time.strftime('%Y%m%d-%H%M%S')}-{task_id}"
+        args = build_args(task, values, run_tag)
     except (ValueError, KeyError) as exc:
         return err(str(exc))
 
     LOG_DIR.mkdir(parents=True, exist_ok=True)
-    log_path = LOG_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}-{task_id}.log"
+    log_path = LOG_DIR / f"{run_tag}.log"
     # NSO_SERVER chỉ áp cho tiến trình con này; server.conf không bị đổi.
     env = os.environ | {"NSO_SERVER": server, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8",
                          "PYTHONUTF8": "1"}  # Windows: log tiếng Việt/emoji không lỗi cp1252

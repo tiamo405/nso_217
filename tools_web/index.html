@@ -21,6 +21,8 @@
   .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px 16px; }
   label { display:block; font-size:13px; color:var(--muted); margin-bottom:3px; }
   label .req { color:var(--err); }
+  textarea { width:100%; min-height:70px; resize:vertical; padding:7px 8px; background:#0e1115; color:var(--text); border:1px solid var(--line); border-radius:6px; font:12px ui-monospace,Consolas,monospace; }
+  .wide { grid-column:1 / -1; }
   input, select { width:100%; padding:7px 8px; background:#0e1115; color:var(--text); border:1px solid var(--line); border-radius:6px; font:inherit; }
   input[type=checkbox] { width:auto; margin-right:6px; }
   .check { display:flex; align-items:center; padding-top:22px; color:var(--text); }
@@ -99,10 +101,20 @@ function fieldHtml(f, val) {
   const hint = f.help ? `<div class="hint">${esc(f.help)}</div>` : '';
   if (f.kind === 'check') return `<div class="check"><input type="checkbox" id="${id}" ${val ? 'checked' : ''}><label for="${id}" style="margin:0;color:var(--text)">${esc(f.label)}</label></div>`;
   if (f.kind === 'select') return `<div><label>${esc(f.label)}${req}</label><select id="${id}">${f.choices.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>${hint}</div>`;
+  if (f.kind === 'items') return `<div class="wide"><label>${esc(f.label)} <span class="hint">(file gốc: ${esc(f.file)})</span></label>
+    <textarea id="${id}" oninput="itemsInfo(this)">${esc(val)}</textarea><div class="hint" data-items-hint="${esc(f.name)}"></div>${hint}</div>`;
   if (f.kind === 'csv') return `<div><label>${esc(f.label)}${req}</label><div class="row" style="flex-wrap:nowrap"><input id="${id}" list="csvlist" value="${esc(val)}" oninput="csvInfo(this)" onchange="loadCsv(this.value)">
     <button class="btn gray small" onclick="loadCsv($('#${id}').value)">Xem</button></div><div class="hint" data-csv-hint></div>${hint}</div>`;
   const type = f.kind === 'int' || f.kind === 'float' ? `type="number" step="${f.kind === 'int' ? 1 : 'any'}"` : '';
   return `<div><label>${esc(f.label)}${req}</label><input id="${id}" ${type} value="${esc(val)}" placeholder="${esc(f.help)}"></div>`;
+}
+
+const ids = t => [...new Set(t.match(/\d+/g) || [])].sort();
+function itemsInfo(ta) {
+  const f = current.fields.find(x => 'f_' + x.name === ta.id), now = ids(ta.value);
+  const same = now.join() === ids(f.default).join();
+  ta.parentElement.querySelector('[data-items-hint]').innerHTML = `${now.length} ID` +
+    (same ? ' — giống file gốc' : ` — <span class="dirty">khác file gốc, lần chạy này dùng danh sách trên web</span>`);
 }
 
 function csvInfo(input) {
@@ -131,6 +143,7 @@ function show(id) {
       <div class="row" style="margin-top:12px"><button class="btn" onclick="run()">${current.builtin ? 'Tạo file' : 'Chạy'}</button>
       <button class="btn gray" onclick="resetForm()">Về mặc định</button></div><div class="msg" id="msg"></div></div>
     <div class="card" id="csvBox"><div class="hint">Bấm "Xem" cạnh ô file để xem nội dung CSV.</div></div>`;
+  current.fields.filter(f => f.kind === 'items').forEach(f => itemsInfo($('#f_' + f.name)));
   document.querySelectorAll('[data-csv-hint]').forEach(h => csvInfo(h.previousElementSibling.querySelector('input')));
   const firstCsv = current.fields.find(f => f.kind === 'csv');
   if (current.csv_edit) loadCsv(current.csv_edit); else if (firstCsv) loadCsv($('#f_' + firstCsv.name).value, true);
@@ -149,6 +162,7 @@ function preview() {
   for (const f of current.fields) {
     const x = v[f.name];
     if (f.kind === 'check') { if (x) opt.push(f.arg); continue; }
+    if (f.kind === 'items') { if (ids(x).join() !== ids(f.default).join()) opt.push(f.arg, '<danh-sách-trên-web>'); continue; }
     if (x === '' || x == null) continue;
     if (f.arg === null) pos.push(x); else if (f.arg === '') opt.push(x); else opt.push(f.arg, x);
   }
