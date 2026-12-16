@@ -28,6 +28,43 @@ public abstract class Auto {
     public static MyVector fieldAP;
     public static MyVector fieldAQ;
     protected long fieldAR = 0L;
+    private static Boolean closeFight;
+    private Mob closeMob;
+    private long closeAt;
+
+    /** Chỉ runtime uplevel (nso.runtime=uplevel*, hoặc uplevel gốc có nso.uplevel.crystal); đọc lúc chạy, không lúc build native. */
+    static boolean closeFight() {
+        if (closeFight == null) {
+            closeFight = Boolean.valueOf(System.getProperty("nso.runtime", "").startsWith("uplevel")
+                    || System.getProperty("nso.uplevel.crystal") != null);
+        }
+        return closeFight.booleanValue();
+    }
+
+    /**
+     * Auto gốc cho đánh từ xa tới skill.dx+30, phái tầm xa (Tiêu) hay hụt -> đi sát quái ±20 như rust/nvhn auto.rs,
+     * tới ô đứng được dưới quái (Char.fieldAD) để luôn đứng trên đất, kể cả quái bay.
+     * Không tới được sau 5s thì đánh từ vị trí hiện tại như cũ. Trả về true khi đang đi (tick này chưa đánh).
+     */
+    private boolean approachMob(Char me, Mob mob) {
+        int[] stand = new int[2];
+        if (!TileMap.fieldAA(mob.xFirst, mob.yFirst, stand)) {
+            return false;
+        }
+        if (Res.abs(me.cx - stand[0]) <= 20 && Res.abs(me.cy - stand[1]) <= 20) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        if (mob != this.closeMob) {
+            this.closeMob = mob;
+            this.closeAt = now;
+        }
+        if (now - this.closeAt > 5000L) {
+            return false;
+        }
+        Char.fieldAD(mob.xFirst, mob.yFirst);
+        return true;
+    }
     protected long fieldAS = 0L;
     protected long fieldAT = 0L;
     protected boolean fieldAU = false;
@@ -825,7 +862,8 @@ public abstract class Auto {
                 var6 = null;
             }
 
-            if (var6 == null || var6.status == 0 || !fieldAA(var6, var1) || !fieldAC(var6.levelBoss, var2) || System.currentTimeMillis() - this.fieldAR > 5000L) {
+            // uplevel: quái hp<=0 kẹt status 1 (đang chết) bị đánh mãi vì chỉ đổi mục tiêu khi status==0 (log 2026-12-16 map 78).
+            if (var6 == null || var6.status == 0 || closeFight() && (var6.hp <= 0 || var6.status == 1) || !fieldAA(var6, var1) || !fieldAC(var6.levelBoss, var2) || System.currentTimeMillis() - this.fieldAR > 5000L) {
                 var6 = this.fieldAA(var3, var1, var2, var4, var5);
             }
 
@@ -991,6 +1029,9 @@ public abstract class Auto {
                         if (var18.template.type == 1 || var18.template.type == 3) {
                             int targetX = (var6.levelBoss == 3 || this instanceof TaThu) ? var6.x : var6.xFirst;
                             int targetY = (var6.levelBoss == 3 || this instanceof TaThu) ? var6.y : var6.yFirst;
+                            if (closeFight() && var6.levelBoss != 3 && !(this instanceof TaThu) && this.approachMob(var3, var6)) {
+                                return;
+                            }
                             if (Res.abs(var3.cx - targetX) > var18.dx + 30 || Res.abs(var3.cy - targetY) > var18.dy + 30) {
                                 if (var6.levelBoss == 3 || this instanceof TaThu) {
                                     Char.fieldAC(var6.x, var6.y);
