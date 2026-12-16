@@ -1482,7 +1482,9 @@ public class As20 extends As10 {
       }
       if (this.uplevelTask12Mode < 0) {
          this.uplevelTask12Mode = "farm".equals(UplevelTask12ModeProp) ? 1
-               : ("shop".equals(UplevelTask12ModeProp) ? 0 : (me.xu == 0 ? 1 : 0));
+               : ("shop".equals(UplevelTask12ModeProp) ? 0
+                     // auto: 0 xu hoặc không có đá cấp 6 (giftcode không còn cho đá) -> farm.
+                     : (me.xu == 0 || this.countUplevelItem(me, UplevelTask12StoneId) <= 0 ? 1 : 0));
          System.out.println("UPLEVEL TASK12 mode=" + (this.uplevelTask12Mode == 1 ? "farm" : "shop")
                + " prop=" + UplevelTask12ModeProp + " phase=" + phase + " xu=" + me.xu + " yen=" + me.yen
                + " luong=" + me.luong + " stone2=" + this.countUplevelItem(me, UplevelTask12FarmStoneId)
@@ -1723,7 +1725,7 @@ public class As20 extends As10 {
 
    // Lượng giữ lại cho nâng cẩn thận ở nhiệm vụ 12 (nhân vật 0 xu): các phase còn lại × goldUps[0].
    private int uplevelTask12LuongReserve(Char me) {
-      if (me == null || me.ctaskId > 12 || me.xu != 0 || "shop".equals(UplevelTask12ModeProp)
+      if (me == null || me.ctaskId > 12 || (me.xu != 0 && this.uplevelTask12Mode != 1) || "shop".equals(UplevelTask12ModeProp)
             || this.uplevelTask12Mode == 0 || GameScr.goldUps == null || GameScr.goldUps.length == 0) {
          return 0;
       }

@@ -18,7 +18,7 @@ uplevel1to35/
 
 ```bash
 # account-1to35.csv ở repo root, 2 cột: username,password
-./uplevel1to35/scripts/build-workers.sh --luong 4 --phai tieu   # build + chia 4 worker, phái Tiêu ở NV9
+./uplevel1to35/scripts/build-workers.sh --luong 4 --phai tieu   # bắt buộc cả --luong và --phai
 ./uplevel1to35/scripts/start-workers.sh                 # chạy tất cả với phái đã lưu lúc build
 ./uplevel1to35/scripts/start-workers.sh --mode 1        # hoặc ép phái: 1 Kiếm, 2 Tiêu, 3 Kunai, 4 Cung, 5 Đao, 6 Quạt
 ./uplevel1to35/scripts/start-workers.sh 2 --debug       # chỉ worker-02, bật log DEBUG của As35
@@ -28,11 +28,11 @@ uplevel1to35/
 ./uplevel1to35/scripts/stop-workers.sh                  # dừng tất cả
 ```
 
-Windows: cùng tên file `.cmd`, cùng tham số (vd. `uplevel1to35\scripts\build-workers.cmd 4` rồi
+Windows: cùng tên file `.cmd`, cùng tham số (vd. `uplevel1to35\scripts\build-workers.cmd --luong 4 --phai tieu` rồi
 `uplevel1to35\scripts\start-workers.cmd --mode 1`), xem `windows/README.md`.
 
 - Phái (`--phai kiem|tieu|kunai|cung|dao|quat`, hoặc số 1..6) lưu ở `workers/phai`; `start-workers` dùng khi
-  không có `--mode`/`--phai`/`UPLEVEL1TO35_MODE`. Build lại không truyền `--phai` thì giữ phái cũ; chưa từng chọn = Kiếm.
+  không có `--mode`/`--phai`/`UPLEVEL1TO35_MODE`. Build bắt buộc truyền `--luong N --phai X`, thiếu là báo Usage và không build.
 - Log: `uplevel1to35/workers/worker-XX/stdout.log`, `java-errors.log` (start xóa log cũ;
   `UPLEVEL1TO35_LOG_APPEND=1` để giữ).
 - Hết account → `workers/worker-XX/home/worker.done`; start bỏ qua worker này.

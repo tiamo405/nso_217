@@ -52,7 +52,7 @@ uplevel35\scripts\stop-workers.cmd
 uplevel35\scripts\check-patches.cmd
 
 rem ===== uplevel1to35 (lv 1 -> 35 liền mạch: As20 rồi As35, account-1to35.csv) =====
-uplevel1to35\scripts\build-workers.cmd 4
+uplevel1to35\scripts\build-workers.cmd --luong 4 --phai tieu
 uplevel1to35\scripts\start-workers.cmd --mode 1
 uplevel1to35\scripts\start-workers.cmd 2 --debug
 uplevel1to35\scripts\status-workers.cmd

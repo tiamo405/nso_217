@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
 # Chia account-1to35.csv thành N worker (workers/worker-XX/account.csv) và build runtime.
-#   ./uplevel1to35/scripts/build-workers.sh [số_worker=1] [--phai kiem|tieu|kunai|cung|dao|quat]
-#   ./uplevel1to35/scripts/build-workers.sh --luong 10 --phai tieu
+#   ./uplevel1to35/scripts/build-workers.sh --luong 10 --phai tieu   (bắt buộc cả --luong và --phai)
 # --phai: phái chọn ở nhiệm vụ 9, lưu vào workers/phai; start-workers dùng nó khi không có --mode.
 # UPLEVEL1TO35_SKIP_BUILD=1 để chỉ chia lại account, không build.
 set -euo pipefail
 source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 
 usage() {
-    echo "Usage: $(basename "$0") [worker_count | --luong N] [--phai kiem|tieu|kunai|cung|dao|quat]" >&2
+    echo "Usage: $(basename "$0") --luong N --phai kiem|tieu|kunai|cung|dao|quat  (bắt buộc cả hai)" >&2
     exit 2
 }
-WORKER_COUNT=1
+WORKER_COUNT=""
 PHAI=""
 while (( $# > 0 )); do
     case "$1" in
@@ -20,14 +19,11 @@ while (( $# > 0 )); do
         --phai) (( $# >= 2 )) || usage; PHAI=$2; shift 2 ;;
         --phai=*) PHAI=${1#--phai=}; shift ;;
         -h|--help) usage ;;
-        *) WORKER_COUNT=$1; shift ;;
+        *) usage ;;
     esac
 done
-[[ "$WORKER_COUNT" =~ ^[1-9][0-9]*$ ]] || usage
-PHAI_MODE=""
-if [[ -n "$PHAI" ]]; then
-    PHAI_MODE=$(phai_mode "$PHAI") || { echo "Phái không hợp lệ: $PHAI (kiem|tieu|kunai|cung|dao|quat)" >&2; exit 2; }
-fi
+[[ "$WORKER_COUNT" =~ ^[1-9][0-9]*$ && -n "$PHAI" ]] || usage
+PHAI_MODE=$(phai_mode "$PHAI") || { echo "Phái không hợp lệ: $PHAI (kiem|tieu|kunai|cung|dao|quat)" >&2; exit 2; }
 [[ -f "$SOURCE_CSV" ]] || { echo "Không tìm thấy account CSV: $SOURCE_CSV" >&2; exit 1; }
 
 select_workers
@@ -68,13 +64,8 @@ for ((index = 1; index <= WORKER_COUNT; index++)); do
     echo "Đã tạo $(printf 'worker-%02d' "$index"): $count tài khoản"
 done
 
-if [[ -n "$PHAI_MODE" ]]; then
-    echo "$PHAI_MODE" >"$STAGING_DIR/phai"
-    echo "Phái: $PHAI (mode $PHAI_MODE)"
-elif [[ -f "$PHAI_FILE" ]]; then
-    cp -- "$PHAI_FILE" "$STAGING_DIR/phai" # không truyền --phai: giữ phái của lần build trước.
-    echo "Phái: giữ mode $(<"$PHAI_FILE") của lần build trước"
-fi
+echo "$PHAI_MODE" >"$STAGING_DIR/phai"
+echo "Phái: $PHAI (mode $PHAI_MODE)"
 
 if [[ -d "$WORKERS_DIR" ]]; then
     backup_dir="$RUNTIME_DIR/.workers-old.$$"

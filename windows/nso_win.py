@@ -163,8 +163,8 @@ def phai_mode(value: str) -> str | None:
 
 
 def cmd_build_workers(rt: Runtime, args: list[str]) -> int:
-    usage = "Usage: build-workers [worker_count | --luong N]" + (
-        " [--phai kiem|tieu|kunai|cung|dao|quat]" if rt.name == "uplevel1to35" else "")
+    usage = ("Usage: build-workers --luong N --phai kiem|tieu|kunai|cung|dao|quat  (bắt buộc cả hai)"
+             if rt.name == "uplevel1to35" else "Usage: build-workers [worker_count | --luong N]")
     count_arg, phai, i = None, None, 0
     while i < len(args):
         a = args[i]
@@ -179,7 +179,7 @@ def cmd_build_workers(rt: Runtime, args: list[str]) -> int:
             count_arg = a.split("=", 1)[1]
         elif a.startswith("--phai="):
             phai = a.split("=", 1)[1]
-        elif a.startswith("-") or count_arg is not None:
+        elif a.startswith("-") or count_arg is not None or rt.name == "uplevel1to35":
             die(usage, 2)
         else:
             count_arg = a
@@ -187,6 +187,8 @@ def cmd_build_workers(rt: Runtime, args: list[str]) -> int:
     if count_arg is not None and not re.fullmatch(r"[1-9][0-9]*", count_arg):
         die(usage, 2)
     if phai is not None and (rt.name != "uplevel1to35" or phai_mode(phai) is None):
+        die(usage, 2)
+    if rt.name == "uplevel1to35" and (count_arg is None or phai is None):
         die(usage, 2)
     count = int(count_arg) if count_arg else rt.default_workers
     if not rt.csv.is_file():
@@ -233,8 +235,6 @@ def cmd_build_workers(rt: Runtime, args: list[str]) -> int:
             # start dùng phái này khi không truyền --mode (giống build-workers.sh --phai).
             (staging / "phai").write_text(phai_mode(phai) + "\n", encoding="utf-8")
             print(f"Phái: {phai} (mode {phai_mode(phai)})")
-        elif (rt.workers / "phai").is_file():
-            shutil.copy(rt.workers / "phai", staging / "phai")  # giữ phái của lần build trước
         if rt.workers.exists():
             backup = rt.dir / f".workers-old.{os.getpid()}"
             os.replace(rt.workers, backup)
