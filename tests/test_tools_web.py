@@ -11,8 +11,8 @@ class ToolsWebTest(unittest.TestCase):
     def test_build_args_positional_flags_and_options(self):
         args = web.build_args(web.TASK_BY_ID["doiyen"], {
             "csv_file": "account.csv", "luong": "5", "exp_mode": "--bo-qua-exp",
-            "max_accounts": "", "dry_run": True})
-        self.assertEqual(args, ["account.csv", "--luong", "5", "--bo-qua-exp", "--dry-run"])
+            "vithu_mode": "--bo-qua-vi-thu", "max_accounts": "", "dry_run": True})
+        self.assertEqual(args, ["account.csv", "--luong", "5", "--bo-qua-exp", "--bo-qua-vi-thu", "--dry-run"])
 
     def test_build_args_rejects_bad_values(self):
         task = web.TASK_BY_ID["doiyen"]
@@ -48,7 +48,7 @@ class ToolsWebTest(unittest.TestCase):
 
     def test_every_script_option_is_on_web(self):
         import importlib
-        skip = {"--host", "--port", "--nhan-exp", "-h"}  # server chọn trên web; --nhan-exp là lựa chọn mặc định
+        skip = {"--host", "--port", "--nhan-exp", "--nhan-vi-thu", "-h"}  # server chọn trên web; --nhan-exp/--nhan-vi-thu là lựa chọn mặc định
         for task in web.TASKS:
             mod = importlib.import_module(task.get("script", "x.py")[:-3]) if task.get("script") else None
             if not hasattr(mod, "build_parser"):

@@ -26,6 +26,8 @@ python nhanexp_and_doiyenquaxu.py --luong N [--host HOST] [--port PORT] [--chara
   --account-delay SECONDS: chờ sau khi xử lý mỗi tài khoản (mặc định 11.0)
   --nhan-exp: bật nhận EXP Offline (mặc định)
   --bo-qua-exp: bỏ qua toàn bộ bước EXP Offline, chỉ đổi Yên qua Xu
+  --nhan-vi-thu: nhận lượt triệu hồi Vĩ thú miễn phí (0 lượng) trước khi làm EXP/đổi Xu (mặc định)
+  --bo-qua-vi-thu: không triệu hồi Vĩ thú
   --luong N: BẮT BUỘC, số tài khoản chạy song song (vd --luong 10)
   --retry-attempts N: số lần retry sau lần chạy đầu cho mỗi tài khoản (mặc định 2)
   --retry-delay SECONDS: chờ giữa các lần retry tài khoản (mặc định 5.0)
@@ -53,6 +55,7 @@ from pathlib import Path
 import hoatdong
 from hoatdong import NSOActivityClient, NSOMessage, NSOReader
 from map_graph import MAP_GRAPH, find_map_path
+import vithu_trieuhoi
 
 
 ROOT_DIR = Path(__file__).resolve().parent
@@ -90,6 +93,10 @@ EXP_RECEIVED = "received"
 EXP_NO_DATA = "no_data"
 EXP_UNKNOWN = "unknown"
 EXP_NOT_ATTEMPTED = "not_attempted"
+VITHU_CLAIMED = "claimed"
+VITHU_SKIP = "skip"
+VITHU_FAILED = "failed"
+VITHU_NOT_ATTEMPTED = "not_attempted"
 
 # Giữ log từng dòng nguyên vẹn khi nhiều worker cùng ghi stdout.
 _ORIGINAL_PRINT = print
@@ -232,6 +239,7 @@ class OfflineExpClient(NSOActivityClient):
         self.map_state = MapState()
         self.exchange_status = EXCHANGE_NOT_ATTEMPTED
         self.exp_status = EXP_NOT_ATTEMPTED
+        self.vithu_status = VITHU_NOT_ATTEMPTED
 
     def select_character_and_load_map(self, character_name: str) -> bool:
         if not any(name == character_name for name, _, _ in self.characters):
@@ -745,6 +753,16 @@ def build_parser():
         help="Bỏ qua EXP Offline, chỉ xử lý đổi Yên qua Xu",
     )
     parser.set_defaults(receive_exp=True)
+    vithu_group = parser.add_mutually_exclusive_group()
+    vithu_group.add_argument(
+        "--nhan-vi-thu", dest="receive_vithu", action="store_true",
+        help="Nhận lượt triệu hồi Vĩ thú miễn phí 0 lượng (mặc định)",
+    )
+    vithu_group.add_argument(
+        "--bo-qua-vi-thu", dest="receive_vithu", action="store_false",
+        help="Không triệu hồi Vĩ thú",
+    )
+    parser.set_defaults(receive_vithu=True)
     parser.add_argument(
         "--luong", type=int, required=True,
         help="BẮT BUỘC: số tài khoản chạy song song (vd --luong 10)",
@@ -786,8 +804,16 @@ def process_character(
     client: OfflineExpClient,
     level: int,
     receive_exp: bool = True,
+    receive_vithu: bool = True,
 ):
     log(f"    Map hiện tại: {client.map_state.map_id} ({client.map_state.name})")
+    if receive_vithu:
+        # Không cần NPC/map; lỗi chỉ ghi nhận, không chặn EXP/đổi Xu.
+        try:
+            client.vithu_status = vithu_trieuhoi.claim_free(client, log)
+        except Exception as exc:
+            client.vithu_status = VITHU_FAILED
+            log(f"    ⚠️ Triệu hồi Vĩ thú lỗi: {exc}")
     if receive_exp:
         if not client.move_to_tone():
             return False, "Không về được Làng Tone"
@@ -857,6 +883,10 @@ def _new_stats():
         "exchange_not_received": 0,
         "exchange_unknown": 0,
         "exchange_not_attempted": 0,
+        "vithu_claimed": 0,
+        "vithu_skip": 0,
+        "vithu_failed": 0,
+        "vithu_not_attempted": 0,
     }
 
 
@@ -995,6 +1025,7 @@ def process_account_attempt(
                 client,
                 level,
                 getattr(args, "receive_exp", True),
+                receive_vithu=getattr(args, "receive_vithu", True),
             )
             skipped = skipped or client.exchange_status == EXCHANGE_SKIPPED
             if ok:
@@ -1011,6 +1042,7 @@ def process_account_attempt(
             if character_started:
                 stats[f"exp_{client.exp_status}"] += 1
                 stats[f"exchange_{client.exchange_status}"] += 1
+                stats[f"vithu_{getattr(client, 'vithu_status', VITHU_NOT_ATTEMPTED)}"] += 1
             client.disconnect()
         if position + 1 < len(indexes):
             log(f"  ⏳ Chờ {max(0, args.character_delay):g} giây trước nhân vật tiếp...")
@@ -1201,6 +1233,7 @@ def main():
         mode = "CẬP NHẬT + BỎ QUA EXP"
     log(f"NSO NHẬN EXP OFFLINE: {len(accounts)} tài khoản; "
           f"mode={mode}; exp={'ON' if args.receive_exp else 'OFF'}; "
+          f"vĩ thú={'ON' if args.receive_vithu else 'OFF'}; "
           f"retry={args.retry_attempts}; luồng yêu cầu={args.luong}; "
           f"log-dir={log_dir}; log={log_file}")
     totals = {
@@ -1281,6 +1314,10 @@ def main():
         f"\nTỔNG KẾT: tổng acc={totals['accounts']}, "
         f"thành công={totals['success']}, "
         f"thất bại thật sự={totals['failed']}"
+    )
+    log(
+        f"VĨ THÚ: nhận miễn phí={totals['vithu_claimed']}, "
+        f"đã dùng/bỏ qua={totals['vithu_skip']}, lỗi={totals['vithu_failed']}"
     )
     log(f"\nDANH SÁCH ACC BỎ QUA DO THIẾU ĐIỂM ({len(skipped_accounts)}):")
     for account_number, username in sorted(skipped_accounts):

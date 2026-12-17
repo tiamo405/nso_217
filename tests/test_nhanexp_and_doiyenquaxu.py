@@ -231,7 +231,7 @@ class NhanExpTest(unittest.TestCase):
             character_delay=0,
         )
 
-        def fake_process(_client, level, _receive_exp=True):
+        def fake_process(_client, level, _receive_exp=True, receive_vithu=True):
             exchange_flags.append(level)
             return True, "ok"
 
@@ -266,6 +266,19 @@ class NhanExpTest(unittest.TestCase):
             self.assertTrue(target.build_parser().parse_args().receive_exp)
         with patch.object(sys, "argv", ["nhanexp_and_doiyenquaxu.py", "--luong", "1", "--bo-qua-exp"]):
             self.assertFalse(target.build_parser().parse_args().receive_exp)
+
+    def test_vithu_flag_defaults_on_and_can_be_disabled(self):
+        with patch.object(sys, "argv", ["x", "--luong", "1"]):
+            self.assertTrue(target.build_parser().parse_args().receive_vithu)
+        with patch.object(sys, "argv", ["x", "--luong", "1", "--bo-qua-vi-thu"]):
+            self.assertFalse(target.build_parser().parse_args().receive_vithu)
+
+    def test_vithu_parsers_match_live_packets(self):
+        import vithu_trieuhoi as vt
+        # Gói sub 12 thật từ s1.nsomobile.com (đã bỏ 0xff, 0x0c).
+        state = vt.parse_state(bytes.fromhex("0000000004b000000000000f424000000000"))
+        self.assertEqual(state, {"tokens": 0, "luong": 1200, "yen": 1000000, "free_wait": 0})
+        self.assertEqual(vt.parse_result(bytes.fromhex("00000103d9")), (0, [985]))
 
 
 if __name__ == "__main__":
