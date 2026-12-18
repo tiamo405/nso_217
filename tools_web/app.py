@@ -19,6 +19,7 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from fastapi import Body, FastAPI
@@ -85,6 +86,9 @@ TASKS = [
          F("log_file", "File log tổng", "text", "--log-file", help="Trống = <tên input>.log"),
          *DELAYS,
          F("dry_run", "Dry-run (chỉ xem, không bấm NPC)", "check", "--dry-run"),
+         F("use_proxy", "Chạy qua proxy (chia đều luồng cho IP máy + từng proxy)", "check"),
+         F("proxies", "Proxy SOCKS5, mỗi dòng host:port:user:pass", "proxies", "--proxy-file", "proxy-tk.txt",
+           help="Chỉ dùng khi tích 'Chạy qua proxy'. Sửa ở đây chỉ áp cho lần chạy này, file gốc không đổi"),
      ]},
     {"id": "hoatdong", "group": "Tài nguyên", "title": "Điểm danh / Hoạt động",
      "script": "hoatdong.py",
@@ -224,7 +228,7 @@ def fill_script_defaults() -> None:
 fill_script_defaults()
 for _t in TASKS:
     for _f in _t["fields"]:
-        if _f["kind"] == "items":
+        if _f["kind"] in ("items", "proxies"):
             _f["file"] = _f["default"]  # đường file gốc; default thật = nội dung file, đọc mỗi lần /api/meta
 
 
@@ -321,8 +325,23 @@ def build_args(task: dict, values: dict, run_tag: str = "") -> list[str]:
                 tmp.write_text(";".join(sorted(item_ids(raw), key=int)), encoding="utf-8")
                 options += [f["arg"], tmp.relative_to(ROOT).as_posix()]
             continue
+        if f["kind"] == "proxies":
+            if values.get("use_proxy") not in (True, "1", "true", "on"):
+                continue
+            import proxy_util  # nạp muộn: kéo theo hoatdong/server_config
+            raw = str(raw or "").strip()
+            if not proxy_util.parse_proxies(raw):  # sai định dạng -> ValueError
+                raise ValueError("Đã tích 'Chạy qua proxy' nhưng danh sách proxy trống")
+            if raw == items_text(f):  # giống file gốc thì để script đọc file gốc
+                options += [f["arg"], f["file"]]
+            else:
+                LOG_DIR.mkdir(parents=True, exist_ok=True)
+                tmp = LOG_DIR / f"{run_tag or time.strftime('%Y%m%d-%H%M%S')}-{f['name']}.txt"
+                tmp.write_text(raw + "\n", encoding="utf-8")
+                options += [f["arg"], tmp.relative_to(ROOT).as_posix()]
+            continue
         if f["kind"] == "check":
-            if raw in (True, "1", "true", "on"):
+            if f["arg"] and raw in (True, "1", "true", "on"):
                 options.append(f["arg"])
             continue
         if raw in ("", None):
@@ -390,7 +409,8 @@ def index():
 @app.get("/api/meta")
 def meta():
     files = sorted(ROOT.glob("*.csv"))
-    tasks = [t | {"fields": [f | {"default": items_text(f)} if f["kind"] == "items" else f for f in t["fields"]]}
+    tasks = [t | {"fields": [f | {"default": items_text(f)} if f["kind"] in ("items", "proxies") else f
+                             for f in t["fields"]]}
              for t in TASKS]
     return {"tasks": tasks, "conf_server": conf_server(), "servers": load_servers(),
             "csv": [{"name": p.name, "rows": csv_rows(p)} for p in files]}
@@ -436,6 +456,31 @@ def del_server(addr):
     servers = [s for s in load_servers() if s["addr"] != addr]
     save_servers(servers)
     return {"servers": servers}
+
+
+@app.post("/api/proxy-check")
+def proxy_check(data: dict = Body(...)):
+    """Thử mở kết nối tới server game qua IP máy + từng proxy (song song)."""
+    server = str(data.get("server", "")).strip()
+    if not ADDR_RE.match(server):
+        return err("Chưa chọn server hợp lệ (host:port)")
+    import proxy_util
+    try:
+        proxies = proxy_util.parse_proxies(str(data.get("proxies", "")))
+    except ValueError as exc:
+        return err(str(exc))
+    host, _, port = server.rpartition(":")
+
+    def check(proxy):
+        started = time.time()
+        try:
+            proxy_util.open_socket(host, int(port), proxy, timeout=10).close()
+            return {"name": proxy_util.label(proxy), "ok": True, "ms": round((time.time() - started) * 1000)}
+        except Exception as exc:
+            return {"name": proxy_util.label(proxy), "ok": False, "error": str(exc) or type(exc).__name__}
+
+    with ThreadPoolExecutor(max_workers=min(32, len(proxies) + 1)) as pool:
+        return {"server": server, "results": list(pool.map(check, [None, *proxies]))}
 
 
 @app.post("/api/run/{task_id}")

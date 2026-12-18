@@ -32,8 +32,13 @@ PASSWORD = "000111"
 
 def read_proxy_lines(path: Path):
     """Trả về [(số dòng, chuỗi gốc, (host, port, user, pass) | None, lỗi định dạng | None)]."""
+    return parse_proxy_text(path.read_text(encoding="utf-8-sig"))
+
+
+def parse_proxy_text(text: str):
+    """Như read_proxy_lines nhưng đọc từ chuỗi (web gửi lên)."""
     result, seen = [], {}
-    for number, raw in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
+    for number, raw in enumerate(text.splitlines(), 1):
         value = raw.strip()
         if not value or value.startswith("#"):
             continue

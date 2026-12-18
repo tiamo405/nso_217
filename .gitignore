@@ -39,3 +39,4 @@ rust/*/run/
 .agents
 server.conf
 tools_web/servers.json
+log/tools_web/

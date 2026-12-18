@@ -53,6 +53,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import hoatdong
+import proxy_util
 from hoatdong import NSOActivityClient, NSOMessage, NSOReader
 from map_graph import MAP_GRAPH, find_map_path
 import vithu_trieuhoi
@@ -225,6 +226,10 @@ def read_accounts(csv_path: Path):
     return accounts
 
 
+# Proxy của luồng hiện tại (None = IP máy); gán trong run_account_lane.
+_LANE_PROXY = threading.local()
+
+
 class OfflineExpClient(NSOActivityClient):
     CMD_MAP_LOAD = -18
     CMD_MOVE = 1
@@ -240,6 +245,19 @@ class OfflineExpClient(NSOActivityClient):
         self.exchange_status = EXCHANGE_NOT_ATTEMPTED
         self.exp_status = EXP_NOT_ATTEMPTED
         self.vithu_status = VITHU_NOT_ATTEMPTED
+
+    def connect(self) -> bool:
+        proxy = getattr(_LANE_PROXY, "proxy", None)
+        if proxy is None:
+            return super().connect()
+        try:
+            self.sock = proxy_util.open_socket(self.host, self.port, proxy)
+            self._exchange_key()
+            return bool(self.key)
+        except Exception as exc:
+            log(f"  ❌ Không thể kết nối qua proxy {proxy_util.label(proxy)}: {exc}")
+            self.disconnect()
+            return False
 
     def select_character_and_load_map(self, character_name: str) -> bool:
         if not any(name == character_name for name, _, _ in self.characters):
@@ -768,6 +786,11 @@ def build_parser():
         help="BẮT BUỘC: số tài khoản chạy song song (vd --luong 10)",
     )
     parser.add_argument(
+        "--proxy-file", type=Path,
+        help="File proxy SOCKS5 (mỗi dòng host:port:user:pass, như proxy-tk.txt). "
+             "Chia đều luồng cho IP máy + từng proxy",
+    )
+    parser.add_argument(
         "--retry-attempts", type=int, default=DEFAULT_RETRY_ATTEMPTS,
         help="Số lần retry sau lần chạy đầu cho mỗi tài khoản",
     )
@@ -1140,6 +1163,9 @@ def process_account(args, account_number, total_accounts, username, password):
 def run_account_lane(args, lane_accounts, total_accounts, lane_number, log_dir):
     results = []
     configure_lane_log(log_dir / f"luong{lane_number}.log")
+    _LANE_PROXY.proxy = proxy_util.lane_proxy(lane_number - 1, args.proxies)
+    if args.proxies:
+        log(f"🌐 Luồng {lane_number} chạy qua {proxy_util.label(_LANE_PROXY.proxy)}")
     try:
         for position, (account_number, username, password) in enumerate(lane_accounts):
             try:
@@ -1200,6 +1226,17 @@ def main():
     if args.luong < 1:
         log("❌ --luong phải lớn hơn hoặc bằng 1")
         return 2
+    args.proxies = []
+    if args.proxy_file:
+        try:
+            args.proxies = proxy_util.parse_proxies(
+                args.proxy_file.read_text(encoding="utf-8-sig"))
+        except Exception as exc:
+            log(f"❌ Không đọc được file proxy: {exc}")
+            return 2
+        if not args.proxies:
+            log("❌ File proxy không có proxy nào")
+            return 2
     if failed_csv.resolve() == args.csv_file.resolve():
         log("❌ --failed-csv không được trùng file CSV đầu vào")
         return 2
@@ -1235,6 +1272,7 @@ def main():
           f"mode={mode}; exp={'ON' if args.receive_exp else 'OFF'}; "
           f"vĩ thú={'ON' if args.receive_vithu else 'OFF'}; "
           f"retry={args.retry_attempts}; luồng yêu cầu={args.luong}; "
+          f"proxy={len(args.proxies)} (+IP máy); "
           f"log-dir={log_dir}; log={log_file}")
     totals = {
         "accounts": len(accounts),
