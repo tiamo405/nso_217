@@ -38,7 +38,8 @@ fn full_rotation_against_scripted_server() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::task::spawn_local(fake::serve(fk, listener, 3));
-        let args: Vec<String> = ["--root", root.to_str().unwrap(), "--run-dir", run_dir.to_str().unwrap()]
+        // The scripted server has no Goosho: no Lãnh dược trip, whatever the time of day.
+        let args: Vec<String> = ["--root", root.to_str().unwrap(), "--run-dir", run_dir.to_str().unwrap(), "--lanh", "off"]
             .iter()
             .map(|s| s.to_string())
             .collect();
@@ -231,6 +232,8 @@ fn workers_play_their_accounts_in_turn() {
             "0",
             "--no-delete",
             "--no-hat",
+            "--lanh",
+            "off",
         ]
         .iter()
         .map(|s| s.to_string())

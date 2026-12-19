@@ -42,6 +42,8 @@ pub enum AutoKind {
     Prepare,
     Nvhn,
     Cave,
+    /// Farm after the daily tasks (`farm.rs`).
+    Farm,
 }
 
 /// Immutable things every account shares.
@@ -156,6 +158,13 @@ pub struct Client {
     pub cv_req_count: u32,
     pub menu_seq: u32,
     pub menu_entries: Vec<String>,
+
+    // --- Not in the NVHN Java bot: farm after the daily tasks (farm.rs) ---
+    pub farm: crate::farm::FarmState,
+    /// Lãnh dược at night (lanh.rs).
+    pub lanh: crate::lanh::LanhState,
+    /// Potion purchases (potion.rs).
+    pub potion: crate::potion::PotionState,
 }
 
 const CLOCK_BASE: u64 = 1_000_000_000_000;
@@ -234,6 +243,9 @@ impl Client {
             cv_req_count: 0,
             menu_seq: 0,
             menu_entries: Vec::new(),
+            farm: Default::default(),
+            lanh: Default::default(),
+            potion: Default::default(),
         }
     }
 
@@ -256,6 +268,11 @@ impl Client {
         self.pos_report_at = None;
     }
 
+    /// Client time of the last attack step (`farm.rs` counts it as progress).
+    pub fn last_attack(&self) -> u64 {
+        self.t_attack
+    }
+
     /// Client clock in ms (stands in for `System.currentTimeMillis()`).
     pub fn now(&self) -> u64 {
         CLOCK_BASE + self.t0.elapsed().as_millis() as u64
@@ -264,7 +281,7 @@ impl Client {
     pub fn set_auto(&mut self, a: AutoKind) {
         self.auto = a;
         self.g.auto_active = a != AutoKind::None;
-        self.g.want_menu_text = a == AutoKind::Cave || self.sh.opts.stop_after == crate::config::StopAfter::Probe;
+        self.g.want_menu_text = a == AutoKind::Cave || a == AutoKind::Farm || self.sh.opts.stop_after == crate::config::StopAfter::Probe;
     }
 
     // ------------------------------------------------------------------
@@ -886,6 +903,10 @@ impl Client {
     /// `Code.fieldAA(ItemTemplate)` with the default settings: yen, HP/MP potions of
     /// level >= 30 and event items.
     fn pick_ok(&self, tpl: i16) -> bool {
+        // Farm (uplevelvdmq/uplevelnlsk): its item list first; never what would be deleted again.
+        if let Some(want) = self.farm.pick(tpl) {
+            return want;
+        }
         match self.g.d().item(tpl) {
             Some(t) if t.typ == 19 => true,
             Some(t) if t.typ == 16 || t.typ == 17 => t.level >= 30,
@@ -970,6 +991,9 @@ impl Client {
             if !(m.hp > 0 && m.status != 0 && m.status != 1 && Self::tpl_ok(&m, kill) && Self::boss_ok(m.level_boss, flags)) {
                 continue;
             }
+            if !self.farm.mob_ok(&m) {
+                continue;
+            }
             if self.elite_near(flags, m.x as i32, m.y as i32) {
                 continue;
             }
@@ -1033,7 +1057,9 @@ impl Client {
         let stale = match target {
             None => true,
             // Status 1 = dying: Java's Mob.update turns it into 0 after 1.2 s, Rust has no animation so it stays 1.
-            Some(m) => m.status <= 1 || m.hp <= 0 || !Self::tpl_ok(&m, kill) || !Self::boss_ok(m.level_boss, flags),
+            Some(m) => {
+                m.status <= 1 || m.hp <= 0 || !Self::tpl_ok(&m, kill) || !Self::boss_ok(m.level_boss, flags) || !self.farm.mob_ok(&m)
+            }
         };
         if stale || self.now() - self.t_attack > 5000 {
             target = self.find_mob(kill, flags).await?;
@@ -1144,6 +1170,7 @@ impl Client {
                     && (m.yf as i32 - 50..=m.yf as i32 + 50).contains(&(o.yf as i32))
                     && Self::boss_ok(o.level_boss, flags)
                     && (kill == -1 || o.tpl as i32 == kill)
+                    && self.farm.mob_ok(o)
                 {
                     ids.push(o.id);
                 }
@@ -1221,9 +1248,18 @@ impl Client {
     }
 
     /// `Char.gameAE(type)`: use the first bag item of that type the level allows.
-    fn use_potion(&mut self, typ: i8) -> bool {
+    pub(crate) fn use_potion(&mut self, typ: i8) -> bool {
         let d = self.g.data.clone().expect("game data");
         let lv = self.g.level;
+        // Not in Java: with a potion chosen on the web (potion.rs), drink that one first,
+        // not merely the first potion of the type in the bag.
+        let chosen = if typ == 16 { self.sh.opts.hp_item } else { self.sh.opts.mp_item };
+        if let Some(id) = crate::potion::usable(chosen, lv) {
+            if let Some(i) = self.g.bag_find(id) {
+                svc::use_item(&mut self.out, i as i32);
+                return true;
+            }
+        }
         let slot = self.g.bag.iter().position(|s| match s {
             Some(i) => d.item(i.tpl).map(|t| t.typ == typ && t.level as i32 <= lv).unwrap_or(false),
             None => false,

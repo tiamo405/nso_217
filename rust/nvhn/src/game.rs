@@ -46,6 +46,8 @@ pub struct Mob {
     pub status: i8,
     pub level_boss: i8,
     pub is_boss: bool,
+    /// `Mob.level` (filtered on by the farm, `farm.rs`).
+    pub level: u8,
     pub fire: bool,
     pub ice: bool,
     pub wind: bool,
@@ -891,7 +893,7 @@ impl Game {
         let tpl = if tpl_unsigned { r.u8()? as i16 } else { r.i16()? };
         r.i8()?; // sys
         let hp = r.i32()?;
-        r.u8()?; // level
+        let level = r.u8()?;
         let max_hp = r.i32()?;
         let x = r.i16()?;
         let y = r.i16()?;
@@ -901,7 +903,7 @@ impl Game {
         if matches!(tpl, 168 | 179 | 175 | 177 | 202) {
             status = 8;
         }
-        Ok(Mob { id, tpl, hp, max_hp, x, y, xf: x, yf: y, status, level_boss, is_boss, fire, ice, wind })
+        Ok(Mob { id, tpl, hp, max_hp, x, y, xf: x, yf: y, status, level_boss, is_boss, level, fire, ice, wind })
     }
 
     /// `GameScr.fieldAA(Mob, index)` plus the template request of the `Mob` constructor.
@@ -1286,9 +1288,10 @@ impl Game {
                 res?;
             }
             33 => {
-                // Shop list (1224-1498); used for Goosho shops 14 (Cửa hàng) and 32 (Thời trang).
+                // Shop list (1224-1498); used for Goosho shops 14 (Cửa hàng) and 32 (Thời trang),
+                // and Kiriko's shop 7 (Dược phẩm (Yên), 1461-1468: same layout).
                 let typ = r.i8()?;
-                if typ == 14 || typ == 32 {
+                if typ == 14 || typ == 32 || typ == 7 {
                     let n = r.i8()?;
                     let mut v = Vec::with_capacity(n.max(0) as usize);
                     for _ in 0..n {

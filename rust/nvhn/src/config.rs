@@ -104,6 +104,62 @@ pub enum StopAfter {
     Tasks(u32),
 }
 
+/// What the last account of each worker does once its daily tasks are done (`farm.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Farm {
+    Off,
+    /// Vùng Đất Ma Quỷ: Làng Tone → Kamakura → map 139 (uplevelvdmq).
+    Vdmq,
+    /// Nguyên liệu sự kiện: walk to a map (53 by default) and farm there (uplevelnlsk).
+    Nlsk,
+}
+
+impl Farm {
+    pub fn key(self) -> &'static str {
+        match self {
+            Farm::Off => "off",
+            Farm::Vdmq => "vdmq",
+            Farm::Nlsk => "nlsk",
+        }
+    }
+    pub fn parse(v: &str) -> Option<Farm> {
+        match v.trim() {
+            "off" | "" | "0" => Some(Farm::Off),
+            "vdmq" => Some(Farm::Vdmq),
+            "nlsk" => Some(Farm::Nlsk),
+            _ => None,
+        }
+    }
+}
+
+/// Who buys and uses Lãnh dược between 18:00 and 06:00 (`lanh.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lanh {
+    Off,
+    /// Only the character that farms after the daily tasks.
+    Farm,
+    /// Every character, during the daily tasks too.
+    All,
+}
+
+impl Lanh {
+    pub fn key(self) -> &'static str {
+        match self {
+            Lanh::Off => "off",
+            Lanh::Farm => "farm",
+            Lanh::All => "all",
+        }
+    }
+    pub fn parse(v: &str) -> Option<Lanh> {
+        match v.trim() {
+            "off" | "0" => Some(Lanh::Off),
+            "farm" => Some(Lanh::Farm),
+            "all" | "1" => Some(Lanh::All),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Opts {
     pub root: PathBuf,
@@ -124,6 +180,20 @@ pub struct Opts {
     /// Before the daily tasks: enter this gift code once per account at Okanechan and
     /// take the gift mail into the bag (empty = off; not in Java, see `extras.rs`).
     pub gift_code: String,
+    /// Turn on "Không nhận kinh nghiệm" (Tajima, Làng Tone) for every character, whatever
+    /// its level (not in the NVHN Java bot; logic of uplevelvdmq / nhanexp_and_doiyenquaxu.py).
+    pub no_exp: bool,
+    /// After the daily tasks, the last account of each worker farms (see `farm.rs`).
+    pub farm: Farm,
+    /// NLSK farm map (53 Động Tamatamo by default).
+    pub farm_map: i32,
+    /// Buy Mặt nạ Jiraiya/Konan (45 lượng) and Thiên nhãn phù (30 lượng) while farming.
+    pub farm_buy: bool,
+    /// While farming without `no_exp`: "Không nhận kinh nghiệm" on from this level, off below
+    /// (71 like uplevelvdmq/uplevelnlsk; 0 = leave it alone).
+    pub farm_noexp_level: i32,
+    /// 18:00-06:00 without the Lãnh dược effect: buy (5 lượng, school Goosho) and use one.
+    pub lanh: Lanh,
     pub stop_after: StopAfter,
     pub request_mob_tpl: bool,
     pub echo: bool,
@@ -140,6 +210,12 @@ pub struct Opts {
     /// Off by default, like the Java worker's settings.
     pub auto_mp: Option<i32>,
     pub auto_hp: Option<i32>,
+    /// Potion to keep in the bag for `auto_hp` / `auto_mp`, bought at Kiriko with yên
+    /// (`potion.rs`): 15 / 16 (HP 3x / 5x), 20 / 21 (MP 3x / 5x); 0 = drink only, never buy.
+    pub hp_item: i32,
+    pub mp_item: i32,
+    /// Buy up to this many of each.
+    pub pot_stock: i32,
     /// Do not ask the server for the character's info panel (the Java bot never does).
     pub no_view_info: bool,
     /// Skip accounts that already have their `worker.done` marker.
@@ -181,12 +257,25 @@ nso-nvhn web [tùy chọn]      mở web điều khiển (mặc định http://1
   --checkin             trước khi làm NV: nhận quà Điểm Danh hằng ngày (mỗi nhân vật, mỗi ngày 1 lần)
   --gift-code CODE      trước khi làm NV: nhập mã quà tặng ở Okanechan (1 lần mỗi tài khoản, nhân vật
                         level cao nhất) rồi lấy quà trong thư về hành trang; hành trang đầy thì chỉ cảnh báo
+  --no-exp              bật Không nhận kinh nghiệm (Tajima, Làng Tone) cho mọi nhân vật, không xét level
+  --farm vdmq|nlsk|off  sau khi làm xong NVHN, tài khoản CUỐI CÙNG của mỗi luồng đi farm
+                        Vùng Đất Ma Quỷ (map 139) hoặc nguyên liệu sự kiện (map --farm-map), không dừng
+  --farm-map N          map farm NLSK (mặc định 53 Động Tamatamo)
+  --farm-buy            khi farm: mua Mặt nạ (45 lượng) và Thiên nhãn phù (30 lượng) khi hết
+  --farm-noexp-level N  khi farm mà không bật --no-exp: từ level N bật Không nhận kinh nghiệm,
+                        dưới N tắt (mặc định 71 như uplevelvdmq; 0 = không đụng tới)
+  --lanh off|farm|all   18h-6h (GMT+7) chưa có Hiệu ứng lãnh dược thì về trường mua lãnh dược (id 1080,
+                        nsm1 trừ 50 lượng, Goosho -> Cửa hàng) rồi dùng; farm = chỉ nhân vật đang farm, all = mọi
+                        nhân vật (mặc định all)
   --stop-after X        roster | game | probe | prepare | extras | tasks:N
   --no-mob-tpl          không gửi requestModTemplate như client Java
   --no-reroute          cổng bị server từ chối thì cứ thử lại mãi như client Java (mặc định: tìm đường khác)
   --no-ts-school        không tự sát về điểm lưu (mặc định: tự sát khi về trường hoặc khi không tìm được đường)
   --auto-mp N           dùng bình MP khi MP < N% (cài đặt Dùng MP khi còn dưới của Java; mặc định tắt như worker Java)
   --auto-hp N           dùng bình HP khi HP < N% (mặc định tắt như worker Java)
+  --hp-item 15|16       kèm --auto-hp: tự mua bình HP 3x (15) / 5x (16) bằng yên ở Kiriko khi đứng ở trường/làng
+  --mp-item 20|21       kèm --auto-mp: tự mua bình MP 3x (20) / 5x (21)
+  --pot-stock N         mua tới N bình mỗi loại khi còn dưới 10 (mặc định 50, mỗi lần tối đa 50)
   --echo                in log mọi account ra stdout
   --trace               ghi cmd gửi/nhận vào log (không ghi payload đăng nhập)
   --kill-after U:SEC    (test) đóng socket của account U sau SEC giây trong game
@@ -218,6 +307,12 @@ impl Opts {
             buy_reindeer: false,
             checkin: false,
             gift_code: String::new(),
+            no_exp: false,
+            farm: Farm::Off,
+            farm_map: 53,
+            farm_buy: false,
+            farm_noexp_level: 71,
+            lanh: Lanh::All,
             stop_after: StopAfter::Never,
             request_mob_tpl: true,
             echo: false,
@@ -228,6 +323,9 @@ impl Opts {
             no_ts_school: false,
             auto_mp: None,
             auto_hp: None,
+            hp_item: 0,
+            mp_item: 0,
+            pot_stock: 50,
             no_view_info: false,
             resume: false,
             use_proxy: false,
@@ -273,6 +371,12 @@ impl Opts {
                 "--reindeer" => o.buy_reindeer = true,
                 "--checkin" => o.checkin = true,
                 "--gift-code" => o.gift_code = clean_gift_code(&val(&mut i)?)?,
+                "--no-exp" => o.no_exp = true,
+                "--farm" => o.farm = Farm::parse(&val(&mut i)?).ok_or("--farm phải là vdmq, nlsk hoặc off")?,
+                "--farm-map" => o.farm_map = val(&mut i)?.parse().map_err(|_| "--farm-map không hợp lệ")?,
+                "--farm-buy" => o.farm_buy = true,
+                "--lanh" => o.lanh = Lanh::parse(&val(&mut i)?).ok_or("--lanh phải là off, farm hoặc all")?,
+                "--farm-noexp-level" => o.farm_noexp_level = val(&mut i)?.parse().map_err(|_| "--farm-noexp-level không hợp lệ")?,
                 "--no-mob-tpl" => o.request_mob_tpl = false,
                 "--echo" => o.echo = true,
                 "--stop-on-nomp" => o.stop_on_nomp = true,
@@ -280,6 +384,9 @@ impl Opts {
                 "--no-ts-school" => o.no_ts_school = true,
                 "--auto-mp" => o.auto_mp = Some(val(&mut i)?.parse().map_err(|_| "--auto-mp không hợp lệ")?),
                 "--auto-hp" => o.auto_hp = Some(val(&mut i)?.parse().map_err(|_| "--auto-hp không hợp lệ")?),
+                "--hp-item" => o.hp_item = val(&mut i)?.parse().ok().filter(|v| [15, 16].contains(v)).ok_or("--hp-item phải là 15 hoặc 16")?,
+                "--mp-item" => o.mp_item = val(&mut i)?.parse().ok().filter(|v| [20, 21].contains(v)).ok_or("--mp-item phải là 20 hoặc 21")?,
+                "--pot-stock" => o.pot_stock = val(&mut i)?.parse().map_err(|_| "--pot-stock không hợp lệ")?,
                 "--trace" => o.trace = true,
                 "--kill-after" => {
                     let v = val(&mut i)?;

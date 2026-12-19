@@ -109,7 +109,10 @@ pub async fn run_account(mut c: Client, idx: usize, total: usize) -> bool {
     let mut disc_retry = 0u32;
     let user = c.acct.username.clone();
     let mut finished_all = true;
-    loop {
+    if c.farm.direct {
+        lg!(c.log, "RUST FARM: tài khoản đã xong NVHN (có worker.done), vào farm luôn");
+    }
+    while !c.farm.direct {
         let stop = match c.session(&mut names, &mut ci, idx, total, &mut connect_retry, &mut disc_retry).await {
             Ok(()) => Stop::NextAccount,
             Err(s) => s,
@@ -188,13 +191,20 @@ pub async fn run_account(mut c: Client, idx: usize, total: usize) -> bool {
             }
         }
     }
-    if finished_all {
+    if finished_all && !c.farm.direct {
         lg!(c.log, "AUTO NVHN: đã xử lý hết toàn bộ tài khoản và nhân vật, dừng worker.");
         let marker = c.log.dir.join("worker.done");
         match std::fs::write(&marker, b"completed\n") {
             Ok(()) => lg!(c.log, "AUTO NVHN: đã tạo marker hoàn tất {}", marker.display()),
             Err(e) => lg!(c.log, "AUTO NVHN: không thể tạo marker hoàn tất: {}", e),
         }
+    }
+    // Not in Java: the last account of the worker farms once its tasks are done (farm.rs).
+    if finished_all && c.farm.after && c.sh.opts.stop_after == StopAfter::Never {
+        if !c.farm.direct {
+            let _ = std::fs::remove_file(c.log.dir.join("farm-start.tsv"));
+        }
+        crate::farm::run(&mut c, idx, total).await;
     }
     c.stat_edit(|st| {
         st.phase = if finished_all { Phase::Done } else { Phase::Failed };
@@ -221,7 +231,7 @@ impl Client {
     }
 
     /// `AccountAutoManager.loginCurrentAccount()` through to the auto loop.
-    async fn session(
+    pub(crate) async fn session(
         &mut self,
         names: &mut Option<Vec<String>>,
         ci: &mut usize,
@@ -303,6 +313,12 @@ impl Client {
             return Err(Stop::Finished);
         }
 
+        // Farm (farm.rs): the highest-level character, like uplevelnlsk.
+        if self.farm.active {
+            let top = roster.iter().max_by_key(|r| r.level).map(|r| r.name.clone()).unwrap_or_default();
+            *names = Some(vec![top]);
+            *ci = 0;
+        }
         // onCharacterList(): keep the first roster order for the whole account.
         if names.is_none() {
             *names = Some(roster.iter().map(|r| r.name.clone()).collect());
@@ -351,8 +367,13 @@ impl Client {
             self.log_inventory();
             return Err(Stop::Finished);
         }
+        if self.farm.active {
+            return self.farm_session().await;
+        }
         // Not in Java: optional daily check-in / gift code before the tasks (extras.rs).
         self.extras().await?;
+        // Not in Java: "Không nhận kinh nghiệm" for every character (noexp.rs).
+        self.noexp_before_tasks().await?;
         if self.sh.opts.stop_after == StopAfter::Extras {
             return Err(Stop::Finished);
         }
@@ -365,6 +386,7 @@ impl Client {
             return self.probe().await;
         }
         lg!(self.log, "AUTO NVHN: chuẩn bị nhân vật {}", name);
+        lg!(self.log, "RUST EXP: lúc vào nhân vật level={} exp={}", self.g.level, self.g.exp);
         self.prepare_init();
         self.set_auto(AutoKind::Prepare);
         self.auto_loop().await
@@ -670,7 +692,7 @@ impl Client {
     }
 
     /// `Code.run()`: one auto step, the shared upkeep, then pad the tick to 100 ms.
-    async fn auto_loop(&mut self) -> Res<()> {
+    pub(crate) async fn auto_loop(&mut self) -> Res<()> {
         loop {
             let t = Instant::now();
             if self.want_info {
@@ -681,6 +703,7 @@ impl Client {
                 AutoKind::Prepare => self.prepare_tick().await?,
                 AutoKind::Nvhn => self.nvhn_tick().await?,
                 AutoKind::Cave => self.cave_tick().await?,
+                AutoKind::Farm => self.farm_tick().await?,
                 AutoKind::None => {}
             }
             if self.auto != AutoKind::None && self.g.auto_skill.is_some() {
@@ -711,7 +734,7 @@ impl Client {
         self.auto_base_init();
     }
 
-    fn auto_base_init(&mut self) {
+    pub(crate) fn auto_base_init(&mut self) {
         self.zone_target = -1;
         self.auto_is_human = self.g.is_human;
         self.g.auto_skill = self.g.myskill;
@@ -799,7 +822,7 @@ impl Client {
         Ok(())
     }
 
-    fn select_level_skill(&mut self) {
+    pub(crate) fn select_level_skill(&mut self) {
         let d = self.g.data.clone().unwrap();
         let lv = self.g.level;
         let Some(cls) = d.classes.get(self.g.class_id as usize).filter(|c| !c.tpls.is_empty()) else {
@@ -1372,6 +1395,7 @@ impl Client {
             AutoKind::Prepare => ("đang chuẩn bị".to_string(), None),
             AutoKind::Cave => ("đang vào hang".to_string(), None),
             AutoKind::Nvhn => self.nv_state(),
+            AutoKind::Farm => (format!("{}{}", self.farm.label(), if self.farm.in_map { "" } else { " (đang đi)" }), None),
             AutoKind::None => (String::new(), None),
         };
         let g = &self.g;
@@ -1512,6 +1536,12 @@ impl Client {
         if self.g.hp <= 0 {
             return self.revive().await;
         }
+        // Not in Java: Lãnh dược between 18:00 and 06:00 (lanh.rs).
+        if self.lanh_needed(false) && !self.ensure_lanh().await? {
+            return Ok(());
+        }
+        // Not in Java: restock potions while standing in a school / village (potion.rs).
+        self.restock_potions().await?;
         let gh = self.g.gh;
         if is_truong(self.g.map_id) {
             let Some(t) = self.nv_task else {
@@ -1538,6 +1568,8 @@ impl Client {
                                 self.nv_count += 1;
                             }
                             lg!(self.log, "AUTO NVHN: server đã cấp nhiệm vụ mới, bộ đếm={}/20", self.nv_count);
+                            // Not in Java: shows whether "Không nhận kinh nghiệm" holds through the rewards.
+                            lg!(self.log, "RUST EXP: sau khi trả nhiệm vụ level={} exp={}", self.g.level, self.g.exp);
                             self.tasks_granted += 1;
                             self.stat_edit(|st| st.tasks_run += 1);
                             // The server's own count (and the new activity points).
