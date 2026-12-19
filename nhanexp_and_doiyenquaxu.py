@@ -45,6 +45,7 @@ import argparse
 import csv
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import os
+import re
 import tempfile
 import threading
 import time
@@ -84,6 +85,10 @@ SCHOOL_MENU_IDS = {1: 0, 27: 1, 72: 2}
 # Okanechan có thể có ở làng hoặc trường tùy phiên bản/server. Ưu tiên
 # kiểm tra map hiện tại, sau đó lần lượt tìm ở các map làng/trường.
 OKANECHAN_SEARCH_MAPS = (22, 10, 17, 32, 38, 43, 48, 1, 27, 72)
+MAP_BLOCKED_TEXT = "chua the den khu vuc nay"
+CMD_ME_DIE = (-11, 72)
+CMD_RETURN_TOWN_FROM_DEAD = -9
+SUICIDE_REVIVE_DELAY = 6.0
 EXCHANGE_RECEIVED = "received"
 EXCHANGE_ALREADY_RECEIVED = "already_received"
 EXCHANGE_SKIPPED = "skipped"
@@ -245,6 +250,10 @@ class OfflineExpClient(NSOActivityClient):
         self.exchange_status = EXCHANGE_NOT_ATTEMPTED
         self.exp_status = EXP_NOT_ATTEMPTED
         self.vithu_status = VITHU_NOT_ATTEMPTED
+        # Server chặn waypoint theo cốt truyện ("chưa thể đến khu vực này"):
+        # tự sát một lần để hồi sinh ở điểm lưu (trường) rồi đi tiếp từ đó.
+        self.last_map_blocked = False
+        self.suicided = False
 
     def connect(self) -> bool:
         proxy = getattr(_LANE_PROXY, "proxy", None)
@@ -380,7 +389,12 @@ class OfflineExpClient(NSOActivityClient):
             if command is None:
                 break
             if command == self.CMD_SERVER_ERROR:
-                log(f"    ↪ Chuyển map: {self._read_server_error(data)}")
+                message = self._read_server_error(data)
+                log(f"    ↪ Chuyển map: {message}")
+                if MAP_BLOCKED_TEXT in normalize_text(message):
+                    # Server không bao giờ cho qua: khỏi chờ hết timeout.
+                    self.last_map_blocked = True
+                    return False
                 continue
             if command == self.CMD_MAP_LOAD and data:
                 self.map_state = self._parse_map(data)
@@ -388,7 +402,68 @@ class OfflineExpClient(NSOActivityClient):
                     return True
         return False
 
-    def move_to_map(self, target_map_id: int, max_steps: int = 20) -> bool:
+    def suicide_to_save_point(self) -> bool:
+        """Đi xuống dưới đáy map để chết rồi về làng (returnTownFromDead).
+
+        Như nhánh Code.fieldAP của client (Char.fieldAC(cx, TileMap.pxh)): server
+        giết nhân vật đi ra ngoài map (cmd -11/72), rồi -9 hồi sinh ở điểm lưu.
+        Server bắt chờ vài giây sau khi chết ("Bạn cần chờ thêm N giây nữa.").
+        """
+        old_map_id = self.map_state.map_id
+        log(f"    💀 Tự sát ở map {old_map_id} để về điểm lưu")
+        self.drain(0.5)
+        dead = False
+        for y in (self.map_state.char_y + 600, 5000):
+            self.move_character(self.map_state.char_x, y)
+            deadline = time.time() + 5
+            while time.time() < deadline:
+                command, _ = self.receive(max(0.2, deadline - time.time()))
+                if command is None and self.last_receive_error != "timeout":
+                    log(f"    ❌ Mất kết nối khi tự sát: {self.last_receive_error}")
+                    return False
+                if command in CMD_ME_DIE:
+                    dead = True
+                    break
+            if dead:
+                break
+        if not dead:
+            log("    ❌ Tự sát không thành công (server không báo chết)")
+            return False
+
+        wait = SUICIDE_REVIVE_DELAY
+        for _ in range(4):
+            time.sleep(wait)
+            self.send(NSOMessage(CMD_RETURN_TOWN_FROM_DEAD))
+            deadline = time.time() + 10
+            wait = 0
+            while time.time() < deadline:
+                command, data = self.receive(max(0.2, deadline - time.time()))
+                if command is None:
+                    if self.last_receive_error != "timeout":
+                        log(f"    ❌ Mất kết nối khi hồi sinh: {self.last_receive_error}")
+                        return False
+                    continue
+                if command == self.CMD_SERVER_INFO and data:
+                    try:
+                        message = NSOReader(data).read_utf()
+                    except Exception:
+                        continue
+                    match = re.search(r"chờ thêm (\d+) giây", message)
+                    if match:
+                        wait = int(match.group(1)) + 1
+                        break
+                if command == self.CMD_MAP_LOAD and data:
+                    self.map_state = self._parse_map(data)
+                    log(f"    ✅ Hồi sinh tại map {self.map_state.map_id} "
+                        f"({self.map_state.name})")
+                    return True
+            if not wait:
+                wait = 2
+        log("    ❌ Không hồi sinh được sau khi tự sát")
+        return False
+
+    def move_to_map(self, target_map_id: int, max_steps: int = 20,
+                    stop_if=None) -> bool:
         for _ in range(max_steps):
             current = self.map_state.map_id
             if current == target_map_id:
@@ -438,8 +513,19 @@ class OfflineExpClient(NSOActivityClient):
             self.move_character(x, y)
             time.sleep(0.35)
             self._request_change_map()
+            self.last_map_blocked = False
             if not self._wait_for_map_change(current):
-                log(f"    ❌ Timeout chuyển map {current} → {next_map}")
+                if self.last_map_blocked and not self.suicided:
+                    self.suicided = True
+                    if self.suicide_to_save_point():
+                        if stop_if is not None and stop_if():
+                            return False
+                        continue
+                    return False
+                if self.last_map_blocked:
+                    log(f"    ❌ Bị chặn map {current} → {next_map} (đã tự sát 1 lần)")
+                else:
+                    log(f"    ❌ Timeout chuyển map {current} → {next_map}")
                 return False
         return self.map_state.map_id == target_map_id
 
@@ -456,8 +542,11 @@ class OfflineExpClient(NSOActivityClient):
             if target_map_id in checked_maps:
                 continue
             checked_maps.add(target_map_id)
-            if not self.move_to_map(target_map_id, max_steps):
-                continue
+            self.move_to_map(
+                target_map_id, max_steps,
+                # Tự sát xong mà điểm lưu có Okanechan (trường) thì dừng luôn.
+                stop_if=lambda: self.map_state.find_npc(OKANECHAN_NPC_ID) is not None,
+            )
             if self.map_state.find_npc(OKANECHAN_NPC_ID) is not None:
                 return True
         return False
