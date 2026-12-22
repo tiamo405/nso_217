@@ -250,7 +250,8 @@ pub fn decode_chars(content: &str) -> Vec<CharStat> {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GiftState {
     pub code: String,
-    /// `used` (code accepted, mail not claimed yet), `done`, `bagfull`, `failed`.
+    /// `used` (code accepted, mail not claimed yet), `done`, `bagfull`,
+    /// `failed` (code refused), `retry` (not entered yet, try again next login).
     pub status: String,
     /// Game day of the last attempt.
     pub day: i64,
@@ -268,12 +269,13 @@ impl GiftState {
             "used" => "đã nhập mã, chưa lấy thư",
             "bagfull" => "rương đầy, thư còn trong hộp thư",
             "failed" => "lỗi",
+            "retry" => "chưa nhập được, sẽ thử lại",
             other => other,
         };
         let gift = format!("{}: {}", self.code, label);
         let warn = match self.status.as_str() {
             "bagfull" => format!("Giftcode {}: hành trang đầy, chưa lấy được quà trong thư. Dọn hành trang rồi chạy lại.", self.code),
-            "failed" => format!("Giftcode {}: {}", self.code, self.msg),
+            "failed" | "retry" | "used" if !self.msg.is_empty() => format!("Giftcode {}: {}", self.code, self.msg),
             _ => String::new(),
         };
         (gift, warn)

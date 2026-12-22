@@ -25,6 +25,7 @@ use crate::game::SIG_ANY;
 use crate::hub::{self, GiftState};
 use crate::lg;
 use crate::proto::Rd;
+use crate::route;
 use crate::svc;
 
 const TONE_MAP: i32 = 22;
@@ -205,6 +206,40 @@ pub fn parse_mail_read(p: &[u8]) -> Option<(String, usize)> {
 
 fn frame_id(p: &[u8]) -> Option<i32> {
     p.get(1..5).map(|b| i32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+/// How far entering the code got.
+enum Submit {
+    /// The server never judged the code (travel, NPC, timeout): try again next login.
+    Retry(String),
+    Answer(GiftAnswer, String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Claim {
+    Taken,
+    BagFull,
+    NoMail,
+    Error(String),
+}
+
+/// `(status, msg)` to save once the mail box was checked. `done` needs a claimed mail,
+/// or a server that says the code was already used with nothing left to claim.
+fn after_claim(answer: GiftAnswer, claim: Claim) -> (String, String) {
+    let (s, m) = match claim {
+        Claim::Taken => ("done", String::new()),
+        Claim::BagFull => ("bagfull", String::new()),
+        Claim::NoMail if answer == GiftAnswer::AlreadyUsed => ("done", String::new()),
+        Claim::NoMail if answer == GiftAnswer::Unknown => ("retry", "server không trả lời mã, không thấy thư quà".into()),
+        Claim::NoMail => ("used", "chưa thấy thư quà trong hộp thư".into()),
+        Claim::Error(e) if answer == GiftAnswer::Unknown => ("retry", e),
+        Claim::Error(e) => ("used", e),
+    };
+    (s.to_string(), m)
+}
+
+fn ms_left(dl: Instant) -> u64 {
+    dl.saturating_duration_since(Instant::now()).as_millis() as u64
 }
 
 enum Got {
@@ -405,105 +440,136 @@ impl Client {
             }
             _ => {}
         }
+        st.day = today;
+        let mut answer = GiftAnswer::Success;
         if st.status != "used" && st.status != "bagfull" {
-            st.day = today;
             match self.submit_gift(code).await? {
-                Err(msg) => {
+                Submit::Retry(msg) => {
+                    lg!(self.log, "RUST GIFTCODE: chưa nhập được mã {}: {} (lần đăng nhập sau thử lại)", code, msg);
+                    st.status = "retry".into();
+                    st.msg = msg;
+                    self.save_gift_state(&st);
+                    return Ok(());
+                }
+                Submit::Answer(GiftAnswer::Failed, msg) => {
                     lg!(self.log, "RUST GIFTCODE: mã {} thất bại: {}", code, msg);
                     st.status = "failed".into();
                     st.msg = msg;
                     self.save_gift_state(&st);
                     return Ok(());
                 }
-                Ok(msg) => {
-                    st.status = "used".into();
-                    st.msg = msg;
+                Submit::Answer(a, _) => {
+                    answer = a;
+                    st.status = if a == GiftAnswer::Unknown { "retry" } else { "used" }.into();
+                    st.msg.clear();
                     self.save_gift_state(&st);
                 }
             }
+        }
+        // The mail may arrive a little after the answer.
+        let mut claim = Claim::NoMail;
+        for _ in 0..3 {
             self.sleep(1500).await?;
-        }
-        st.day = today;
-        match self.claim_gift_mail(code).await? {
-            Some(true) => {
-                st.status = "done".into();
-                st.msg.clear();
-            }
-            Some(false) => st.status = "bagfull".into(),
-            None => {
-                // Mail box not readable this time: keep `used`, the next login tries again.
-                lg!(self.log, "RUST GIFTCODE: chưa đọc được hộp thư, lần đăng nhập sau sẽ thử lại");
+            claim = self.claim_gift_mail(code).await?;
+            if claim != Claim::NoMail {
+                break;
             }
         }
+        (st.status, st.msg) = after_claim(answer, claim);
+        lg!(self.log, "RUST GIFTCODE: mã {} → {} {}", code, st.status, st.msg);
         self.save_gift_state(&st);
         Ok(())
     }
 
-    /// Okanechan → "Mã quà tặng" → text box. `Ok(Ok(server text))` when the code
-    /// was taken (or was already used by this account), `Ok(Err(why))` otherwise.
-    async fn submit_gift(&mut self, code: &str) -> Res<Result<String, String>> {
+    /// Go to Làng Tone. Outside a village or a school the character first kills itself
+    /// and revives at its save point, then travels from there.
+    async fn go_tone(&mut self) -> Res<bool> {
+        let safe = |m: i32| route::is_lang(m) || route::is_truong(m);
+        let mut kills = 0;
         let mut tries = 0;
         while self.g.map_id != TONE_MAP && tries < 40 {
             tries += 1;
-            self.g.auto_active = true;
+            if self.g.hp <= 0 {
+                lg!(self.log, "RUST GIFTCODE: nhân vật chết ở map {}, hồi sinh", self.g.map_id);
+                self.revive().await?;
+                continue;
+            }
+            if !safe(self.g.map_id) && kills < 3 {
+                kills += 1;
+                lg!(self.log, "RUST GIFTCODE: đang ở map {} (không phải làng/trường), tự sát để về điểm lưu", self.g.map_id);
+                self.zone_refresh().await?;
+                continue;
+            }
             self.go(TONE_MAP).await?;
             self.sleep(100).await?;
         }
+        Ok(self.g.map_id == TONE_MAP)
+    }
+
+    /// Okanechan → "Mã quà tặng" → text box → server answer.
+    async fn submit_gift(&mut self, code: &str) -> Res<Submit> {
+        self.g.auto_active = true;
+        let there = self.go_tone().await?;
         self.g.auto_active = false;
-        if self.g.map_id != TONE_MAP {
-            return Ok(Err(format!("không về được Làng Tone (đang ở map {})", self.g.map_id)));
+        if !there {
+            return Ok(Submit::Retry(format!("không về được Làng Tone (đang ở map {})", self.g.map_id)));
         }
         lg!(self.log, "RUST GIFTCODE: đã ở Làng Tone, mở Okanechan");
         self.g.want_menu_text = true;
         self.menu_entries.clear();
         let seq = self.menu_seq;
         if !self.npc_open(OKANECHAN).await? {
-            return Ok(Err("không thấy Okanechan ở Làng Tone".into()));
+            return Ok(Submit::Retry("không thấy Okanechan ở Làng Tone".into()));
         }
         self.poll_until(12_000, |c| !c.menu_entries.is_empty() || c.menu_seq > seq).await?;
         self.g.want_menu_text = false;
         let entries = self.menu_entries.clone();
         lg!(self.log, "RUST GIFTCODE: menu Okanechan: [{}]", entries.iter().enumerate().map(|(i, e)| format!("{}:{}", i, e)).collect::<Vec<_>>().join(" | "));
         let Some(idx) = entries.iter().position(|e| fold(e).contains("ma qua tang")) else {
-            return Ok(Err("menu Okanechan không có mục Mã quà tặng".into()));
+            return Ok(Submit::Retry("menu Okanechan không có mục Mã quà tặng".into()));
         };
         self.sleep(500).await?;
         self.g.raw.clear();
         self.g.infos.clear();
         svc::menu(&mut self.out, 0, OKANECHAN, idx as i32, 0);
-        let (prompt, id) = match self.wait_frame(92, 12_000, true, |_| true).await? {
-            Got::Frame(p) => {
-                let mut r = Rd::new(&p);
-                match (r.utf(), r.i16()) {
-                    (Ok(t), Ok(id)) => (t, id),
-                    _ => return Ok(Err("hộp nhập mã không hợp lệ".into())),
+        let dl = Instant::now() + Duration::from_secs(12);
+        let (prompt, id) = loop {
+            match self.wait_frame(92, ms_left(dl), true, |_| true).await? {
+                Got::Frame(p) => {
+                    let mut r = Rd::new(&p);
+                    match (r.utf(), r.i16()) {
+                        (Ok(t), Ok(id)) => break (t, id),
+                        _ => return Ok(Submit::Retry("hộp nhập mã không hợp lệ".into())),
+                    }
                 }
+                Got::Info(t) => {
+                    lg!(self.log, "RUST GIFTCODE: server trả [{}]", t);
+                    let a = classify_gift(&t);
+                    if matches!(a, GiftAnswer::Failed | GiftAnswer::AlreadyUsed) {
+                        return Ok(Submit::Answer(a, t));
+                    }
+                }
+                Got::Timeout => return Ok(Submit::Retry("server không mở hộp nhập mã".into())),
             }
-            Got::Info(t) => return Ok(Err(t)),
-            Got::Timeout => return Ok(Err("server không mở hộp nhập mã".into())),
         };
         lg!(self.log, "RUST GIFTCODE: hộp nhập [{}] id={}, gửi mã {}", prompt, id, code);
         self.sleep(500).await?;
+        self.g.infos.clear();
         svc::text_box_id(&mut self.out, id as i32, code);
         let dl = Instant::now() + Duration::from_secs(8);
-        let mut seen = Vec::new();
-        while Instant::now() < dl {
-            let ms = dl.saturating_duration_since(Instant::now()).as_millis() as u64;
-            let Got::Info(t) = self.wait_frame(127, ms.max(1), true, |_| false).await? else { break };
+        while let Got::Info(t) = self.wait_frame(127, ms_left(dl), true, |_| false).await? {
             lg!(self.log, "RUST GIFTCODE: server trả [{}]", t);
-            match classify_gift(&t) {
-                GiftAnswer::Success | GiftAnswer::AlreadyUsed => return Ok(Ok(t)),
-                GiftAnswer::Failed => return Ok(Err(t)),
-                GiftAnswer::Unknown => seen.push(t),
+            let a = classify_gift(&t);
+            if a != GiftAnswer::Unknown {
+                return Ok(Submit::Answer(a, t));
             }
         }
         // No clear answer: the mail box decides (as nhangiftcode.py does).
-        Ok(Ok(seen.join(" | ")))
+        Ok(Submit::Answer(GiftAnswer::Unknown, String::new()))
     }
 
-    /// Claim the gift mails. `Some(true)` = nothing left to take, `Some(false)` =
-    /// bag too full (nothing forced), `None` = the mail box did not answer.
-    async fn claim_gift_mail(&mut self, code: &str) -> Res<Option<bool>> {
+    /// Claim the gift mails into the bag; nothing is forced when the bag is too full.
+    async fn claim_gift_mail(&mut self, code: &str) -> Res<Claim> {
         self.g.raw.clear();
         self.g.infos.clear();
         svc::mail(&mut self.out, 0, None);
@@ -512,56 +578,61 @@ impl Client {
             _ => None,
         };
         let Some(list) = list else {
-            lg!(self.log, "RUST GIFTCODE: server không trả danh sách thư (cmd -40)");
-            return Ok(None);
+            return Ok(Claim::Error("server không trả danh sách thư (cmd -40)".into()));
         };
         lg!(self.log, "RUST GIFTCODE: hộp thư có {} thư", list.len());
-        let mut ok = true;
+        let (mut taken, mut full, mut error) = (0, false, None);
         for m in list.iter().filter(|m| m.attach && !m.received) {
-            self.g.infos.clear();
-            svc::mail(&mut self.out, 1, Some(m.id));
             let id = m.id;
-            let (content, items) = match self.wait_frame(-40, 12_000, false, |p| p.first() == Some(&1) && frame_id(p) == Some(id)).await? {
-                Got::Frame(p) => parse_mail_read(&p).unwrap_or_default(),
-                _ => {
-                    lg!(self.log, "RUST GIFTCODE: không đọc được thư {} ({})", m.id, m.title);
-                    continue;
-                }
+            svc::mail(&mut self.out, 1, Some(id));
+            let read = match self.wait_frame(-40, 12_000, false, |p| p.first() == Some(&1) && frame_id(p) == Some(id)).await? {
+                Got::Frame(p) => parse_mail_read(&p),
+                _ => None,
+            };
+            let Some((content, items)) = read else {
+                error = Some(format!("không đọc được thư {} ({})", id, m.title));
+                continue;
             };
             if !is_gift_mail(&m.title, &content, code) {
-                lg!(self.log, "RUST GIFTCODE: bỏ qua thư {} ({}): không phải thư giftcode", m.id, m.title);
+                lg!(self.log, "RUST GIFTCODE: bỏ qua thư {} ({}): không phải thư giftcode", id, m.title);
                 continue;
             }
             let free = self.g.free_slots();
             if !self.g.bag.is_empty() && (free as usize) < items.max(1) {
-                lg!(self.log, "RUST GIFTCODE: thư {} ({}) có {} vật phẩm, hành trang còn {} ô: KHÔNG nhận, giữ thư", m.id, m.title, items, free);
-                ok = false;
+                lg!(self.log, "RUST GIFTCODE: thư {} ({}) có {} vật phẩm, hành trang còn {} ô: KHÔNG nhận, giữ thư", id, m.title, items, free);
+                full = true;
                 continue;
             }
             self.g.infos.clear();
-            svc::mail(&mut self.out, 3, Some(m.id));
-            match self.wait_frame(-40, 15_000, true, |p| p.first() == Some(&3) && frame_id(p) == Some(id)).await? {
-                Got::Frame(p) if p.get(5) == Some(&1) => lg!(self.log, "RUST GIFTCODE: đã nhận quà thư {} ({}) về hành trang", m.id, m.title),
-                Got::Frame(_) => {
-                    lg!(self.log, "RUST GIFTCODE: nhận thư {} ({}) không thành công", m.id, m.title);
-                    ok = false;
-                }
-                Got::Info(t) => {
-                    lg!(self.log, "RUST GIFTCODE: thư {} ({}): server trả [{}]", m.id, m.title, t);
-                    if is_bag_full(&t) {
-                        lg!(self.log, "RUST GIFTCODE: hành trang đầy, dừng, giữ lại thư");
-                        return Ok(Some(false));
+            svc::mail(&mut self.out, 3, Some(id));
+            let dl = Instant::now() + Duration::from_secs(15);
+            loop {
+                match self.wait_frame(-40, ms_left(dl), true, |p| p.first() == Some(&3) && frame_id(p) == Some(id)).await? {
+                    Got::Frame(p) if p.get(5) == Some(&1) => {
+                        lg!(self.log, "RUST GIFTCODE: đã nhận quà thư {} ({}) về hành trang", id, m.title);
+                        taken += 1;
                     }
-                    ok = false;
+                    Got::Frame(_) => error = Some(format!("nhận thư {} ({}) không thành công", id, m.title)),
+                    Got::Info(t) => {
+                        lg!(self.log, "RUST GIFTCODE: thư {} ({}): server trả [{}]", id, m.title, t);
+                        if is_bag_full(&t) {
+                            return Ok(Claim::BagFull);
+                        }
+                        // Any other message ("nhận được ...") is not the result.
+                        continue;
+                    }
+                    Got::Timeout => error = Some(format!("thư {} ({}): server không trả lời nhận quà", id, m.title)),
                 }
-                Got::Timeout => {
-                    lg!(self.log, "RUST GIFTCODE: thư {} ({}): chưa thấy trả lời nhận quà", m.id, m.title);
-                    ok = false;
-                }
+                break;
             }
             self.sleep(500).await?;
         }
-        Ok(Some(ok))
+        Ok(match error {
+            _ if full => Claim::BagFull,
+            Some(e) => Claim::Error(e),
+            None if taken > 0 => Claim::Taken,
+            None => Claim::NoMail,
+        })
     }
 }
 
@@ -588,6 +659,19 @@ mod tests {
         assert!(is_gift_mail("Quà Giftcode", "", "tanthu"));
         assert!(is_gift_mail("Quà", "Nhận mã TANTHU", "tanthu"));
         assert!(!is_gift_mail("Quà đấu trường", "hạng 1", "tanthu"));
+    }
+
+    #[test]
+    fn done_only_when_claimed() {
+        let st = |a, c| after_claim(a, c).0;
+        assert_eq!(st(GiftAnswer::Success, Claim::Taken), "done");
+        assert_eq!(st(GiftAnswer::Success, Claim::NoMail), "used");
+        assert_eq!(st(GiftAnswer::Success, Claim::Error("x".into())), "used");
+        assert_eq!(st(GiftAnswer::Success, Claim::BagFull), "bagfull");
+        assert_eq!(st(GiftAnswer::AlreadyUsed, Claim::NoMail), "done");
+        assert_eq!(st(GiftAnswer::AlreadyUsed, Claim::Error("x".into())), "used");
+        assert_eq!(st(GiftAnswer::Unknown, Claim::NoMail), "retry");
+        assert_eq!(st(GiftAnswer::Unknown, Claim::Taken), "done");
     }
 
     #[test]

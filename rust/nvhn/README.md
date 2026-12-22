@@ -155,8 +155,10 @@ lần một nhân vật vào game, trước khi làm nhiệm vụ:
    tặng" → gửi mã → mở hộp thư (cmd -40) → nhận các thư giftcode về hành trang. Thư không xoá.
    Hành trang không đủ ô cho số vật phẩm trong thư (hoặc server báo đầy) thì **không nhận**: tài khoản bị
    gắn ⚠ trên web (lọc "Có vấn đề"), thư vẫn nằm trong hộp thư; ngày hôm sau mới thử lấy thư lại.
+   Không đứng ở làng/trường thì tự sát, hồi sinh ở điểm lưu rồi mới đi về Làng Tone.
    Trạng thái lưu ở `run/<username>/giftcode.tsv` (`used` = đã nhập mã, chưa lấy thư; `done`; `bagfull`;
-   `failed`). Đổi sang mã khác thì chạy lại từ đầu cho mã mới. Muốn thử lại ngay: xoá file đó.
+   `failed` = server từ chối mã, hôm sau thử lại; `retry` = chưa nhập được do lỗi tạm thời, lần đăng nhập
+   sau thử lại). `done` chỉ ghi khi đã lấy được thư, hoặc server báo mã đã dùng và không còn thư quà. Đổi sang mã khác thì chạy lại từ đầu cho mã mới. Muốn thử lại ngay: xoá file đó.
 
 Thử riêng hai bước này, không làm nhiệm vụ: `run-once.sh --only <user> --checkin --stop-after extras`.
 

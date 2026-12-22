@@ -752,22 +752,34 @@ impl Client {
         Ok(())
     }
 
-    /// `Auto.fieldAH()`.
+    /// `Auto.fieldAH()`: kill the character. Unlike Java (one try, 5 ms wait), wait for the
+    /// death packet: a caller that still sees hp > 0 starts walking and loses 10 s. The server
+    /// only counts the fall when the last move is about 1 s old (measured live), and each try
+    /// is itself a move, so tries are 1.2 s apart.
     pub async fn zone_refresh(&mut self) -> Res<()> {
-        if self.g.bag_find(37).is_none() && self.g.bag_find(35).is_none() {
-            if let Some(i) = self.g.npc_nearest(13) {
-                let n = self.g.npcs[i];
-                let (nx, ny) = (n.x as i32, n.y as i32);
-                if (nx - self.g.x).abs() <= 400 && (ny - self.g.y).abs() <= 400 {
-                    self.move_to(if nx > 400 { nx - 400 } else { nx + 400 }, ny).await?;
+        for _ in 0..3 {
+            if self.g.bag_find(37).is_none() && self.g.bag_find(35).is_none() {
+                if let Some(i) = self.g.npc_nearest(13) {
+                    let n = self.g.npcs[i];
+                    let (nx, ny) = (n.x as i32, n.y as i32);
+                    if (nx - self.g.x).abs() <= 400 && (ny - self.g.y).abs() <= 400 {
+                        self.move_to(if nx > 400 { nx - 400 } else { nx + 400 }, ny).await?;
+                    }
                 }
+                svc::open_ui_zone(&mut self.out);
+            } else {
+                let pxh = self.grid().map(|g| g.pxh).unwrap_or(0);
+                self.move_to(self.g.x, pxh).await?;
             }
-            svc::open_ui_zone(&mut self.out);
-        } else {
-            let pxh = self.grid().map(|g| g.pxh).unwrap_or(0);
-            self.move_to(self.g.x, pxh).await?;
+            let dl = Instant::now() + Duration::from_millis(1200);
+            while self.g.hp > 0 && Instant::now() < dl {
+                self.sleep(20).await?;
+            }
+            if self.g.hp <= 0 {
+                break;
+            }
         }
-        self.sleep(5).await
+        Ok(())
     }
 
     /// `Auto.fieldAB(int zone)`: move to another zone through NPC 13 when the map has one.
@@ -1215,8 +1227,20 @@ impl Client {
         self.g.special.clear();
         self.g.no_mp = false;
         // CodePhu.fieldAA(): "hồi sinh bằng lượng" is off → return to town.
-        svc::return_town_from_dead(&mut self.out);
-        self.wait_map().await?;
+        // The server refuses for 5 s after the death ("Bạn cần chờ thêm N giây nữa."); Java sends
+        // it once and waits 10 s. Repeat it every second until the map changes.
+        let t0 = Instant::now();
+        let mut n = 0;
+        self.g.wait_map = true;
+        while self.g.hp <= 0 && n < 15 {
+            n += 1;
+            svc::return_town_from_dead(&mut self.out);
+            if self.wait_sig(SIG_MAP, 1000).await? {
+                break;
+            }
+        }
+        self.g.wait_map = false;
+        lg!(self.log, "RUST HỒI SINH: map {} hp={} sau {} lần bấm, {} ms", self.g.map_id, self.g.hp, n, t0.elapsed().as_millis());
         self.sleep(50).await
     }
 
