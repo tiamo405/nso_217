@@ -427,10 +427,11 @@ class OfflineExpClient(NSOActivityClient):
             if dead:
                 break
         if not dead:
-            log("    ❌ Tự sát không thành công (server không báo chết)")
-            return False
+            # Server im lặng: có thể nhân vật đã chết sẵn (vào game lúc HP=0,
+            # server bỏ qua mọi lệnh di chuyển/chuyển map). Vẫn thử -9 hồi sinh.
+            log("    ⚠️ Server không báo chết — thử hồi sinh về điểm lưu luôn")
 
-        wait = SUICIDE_REVIVE_DELAY
+        wait = SUICIDE_REVIVE_DELAY if dead else 0.5
         for _ in range(4):
             time.sleep(wait)
             self.send(NSOMessage(CMD_RETURN_TOWN_FROM_DEAD))
@@ -515,7 +516,11 @@ class OfflineExpClient(NSOActivityClient):
             self._request_change_map()
             self.last_map_blocked = False
             if not self._wait_for_map_change(current):
-                if self.last_map_blocked and not self.suicided:
+                # Bị chặn ("chưa thể đến khu vực này") hoặc server im lặng
+                # (thường do nhân vật đang chết): tự sát/hồi sinh về điểm lưu.
+                if not self.suicided:
+                    if not self.last_map_blocked:
+                        log(f"    ⏱️ Timeout chuyển map {current} → {next_map}")
                     self.suicided = True
                     if self.suicide_to_save_point():
                         if stop_if is not None and stop_if():
