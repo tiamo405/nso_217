@@ -40,3 +40,4 @@ rust/*/run/
 server.conf
 tools_web/servers.json
 log/tools_web/
+nso-mobile-5.1.1/
