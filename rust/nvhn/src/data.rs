@@ -90,7 +90,16 @@ pub struct GameData {
     skills: Vec<Option<Skill>>,
     pub mobs: Vec<MobT>,
     pub npc_tpl_count: usize,
+    /// Caption of each static menu of every NPC template (`NpcTemplate.menu[i][0]`).
+    /// `Service.menu(0, npc, i, ..)` picks entry `i` of this list.
+    pub npc_menus: Vec<Vec<String>>,
+    /// NPC template names (`NpcTemplate.name`), by template id.
+    pub npc_names: Vec<String>,
+    /// Item names, by template id (pickup lists on the web).
+    pub item_names: Vec<String>,
     pub effs: Vec<EffT>,
+    /// Effect template names, same order as `effs`.
+    pub eff_names: Vec<String>,
     pub exps: Vec<i64>,
 }
 
@@ -131,8 +140,8 @@ impl GameData {
         self.mobs.get(id as usize).map(|m| m.name.as_str()).unwrap_or("?")
     }
 
-    pub fn parse(blobs: &[Vec<u8>; 4]) -> R<GameData> {
-        let mut g = GameData {
+    fn empty() -> GameData {
+        GameData {
             ver: [0; 4],
             items: Vec::new(),
             classes: Vec::new(),
@@ -140,9 +149,17 @@ impl GameData {
             skills: Vec::new(),
             mobs: Vec::new(),
             npc_tpl_count: 0,
+            npc_menus: Vec::new(),
+            npc_names: Vec::new(),
+            item_names: Vec::new(),
             effs: Vec::new(),
+            eff_names: Vec::new(),
             exps: Vec::new(),
-        };
+        }
+    }
+
+    pub fn parse(blobs: &[Vec<u8>; 4]) -> R<GameData> {
+        let mut g = GameData::empty();
         g.parse_data(&blobs[K_DATA])?;
         g.parse_map(&blobs[K_MAP])?;
         g.parse_skill(&blobs[K_SKILL])?;
@@ -164,7 +181,7 @@ impl GameData {
         for _ in 0..n {
             let typ = r.i8()?;
             let gender = r.i8()?;
-            r.skip_utf()?; // name
+            let name = r.utf()?;
             let desc = r.utf_raw()?;
             let level = r.i8()?;
             r.i16()?; // iconID
@@ -173,6 +190,7 @@ impl GameData {
             let event = desc.starts_with("Vật phẩm sự kiện".as_bytes())
                 || desc.starts_with("Vật phẩm Sự kiện".as_bytes());
             self.items.push(ItemT { typ, gender, level, part, up_to_up, event });
+            self.item_names.push(name);
         }
         Ok(())
     }
@@ -242,15 +260,23 @@ impl GameData {
         let nnpc = r.i8()?;
         self.npc_tpl_count = nnpc.max(0) as usize;
         for _ in 0..nnpc {
-            r.skip_utf()?;
+            self.npc_names.push(r.utf()?);
             r.skip(6)?;
             let nm = r.i8()?;
+            let mut menus = Vec::with_capacity(nm.max(0) as usize);
             for _ in 0..nm {
                 let k = r.i8()?;
-                for _ in 0..k {
-                    r.skip_utf()?;
+                let mut first = String::new();
+                for j in 0..k {
+                    if j == 0 {
+                        first = r.utf()?;
+                    } else {
+                        r.skip_utf()?;
+                    }
                 }
+                menus.push(first);
             }
+            self.npc_menus.push(menus);
         }
         let nmob = r.i16()?;
         self.mobs.reserve_exact(nmob.max(0) as usize);
@@ -293,12 +319,51 @@ impl GameData {
         for _ in 0..nf {
             let id = r.i8()?;
             let typ = r.i8()?;
-            r.skip_utf()?;
+            let name = r.utf()?;
             let icon = r.i16()?;
             self.effs.push(EffT { id, typ, icon });
+            self.eff_names.push(name);
         }
         Ok(())
     }
+}
+
+/// Names straight from the newest cached blobs, for the web (no login needed):
+/// item names by id and map names by id. Empty when nothing is cached yet.
+pub fn cached_names(dir: &Path) -> (Vec<String>, Vec<String>) {
+    let newest = |kind: usize| -> Option<Vec<u8>> {
+        let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
+        for e in std::fs::read_dir(dir).ok()?.flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            if n.starts_with(&format!("{}-v", NAMES[kind])) && n.ends_with(".bin") {
+                let t = e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+                if best.as_ref().map(|b| t > b.0).unwrap_or(true) {
+                    best = Some((t, e.path()));
+                }
+            }
+        }
+        std::fs::read(best?.1).ok()
+    };
+    let items = newest(K_ITEM)
+        .and_then(|b| {
+            let mut g = GameData::empty();
+            g.parse_item(&b).ok()?;
+            Some(g.item_names)
+        })
+        .unwrap_or_default();
+    let maps = newest(K_MAP)
+        .and_then(|b| {
+            let mut r = Rd::new(&b);
+            r.i8().ok()?;
+            let n = r.u8().ok()?;
+            let mut v = Vec::with_capacity(n as usize);
+            for _ in 0..n {
+                v.push(r.utf().ok()?);
+            }
+            Some(v)
+        })
+        .unwrap_or_default();
+    (items, maps)
 }
 
 /// On-disk cache of the raw blobs, keyed by version: `<dir>/<kind>-v<ver>.bin`.
@@ -359,6 +424,57 @@ mod tests {
             .join("../../optimized-runtime/workers/worker-01/home/.nso-headless-rms");
         let rd = |n: &str| std::fs::read(base.join(n)).ok();
         Some([rd("vjdata.rs")?, rd("vjmap.rs")?, rd("vjskillnhanban.rs")?, rd("vjitem.rs")?])
+    }
+
+    /// The server's own blobs cached by an earlier Rust login (`run/cache`).
+    fn rust_cache() -> Option<[Vec<u8>; 4]> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("run/cache");
+        let newest = |k: usize| -> Option<Vec<u8>> {
+            // Newest by modification time, as `cached_names` picks.
+            let mut v: Vec<_> = std::fs::read_dir(&dir)
+                .ok()?
+                .flatten()
+                .filter(|e| {
+                    let n = e.file_name().to_string_lossy().into_owned();
+                    n.starts_with(&format!("{}-v", NAMES[k])) && n.ends_with(".bin")
+                })
+                .map(|e| (e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), e.path()))
+                .collect();
+            v.sort();
+            std::fs::read(v.pop()?.1).ok()
+        };
+        Some([newest(0)?, newest(1)?, newest(2)?, newest(3)?])
+    }
+
+    #[test]
+    fn server_cache_has_tajima_menu_and_names() {
+        let Some(b) = rust_cache() else {
+            eprintln!("bỏ qua: chưa có run/cache");
+            return;
+        };
+        let g = GameData::parse(&b).expect("parse");
+        let tajima = &g.npc_menus[12];
+        eprintln!("Tajima (npc 12) menu: {:?}", tajima);
+        eprintln!("Kamakura (npc 5) menu: {:?}", g.npc_menus[5]);
+        for (i, n) in g.npc_names.iter().enumerate() {
+            if crate::extras::fold(n).contains("goosho") {
+                eprintln!("npc {} = {} menu {:?}", i, n, g.npc_menus[i]);
+            }
+        }
+        eprintln!("item 1080 = {} typ={} lv={}", g.item_names[1080], g.items[1080].typ, g.items[1080].level);
+        for id in [13usize, 14, 15, 16, 17, 18, 19, 20, 21, 22] {
+            eprintln!("item {} = {} typ={} lv={}", id, g.item_names[id], g.items[id].typ, g.items[id].level);
+        }
+        eprintln!("npc 3 = {} menu {:?}", g.npc_names[3], g.npc_menus[3]);
+        for (i, (e, n)) in g.effs.iter().zip(g.eff_names.iter()).enumerate() {
+            eprintln!("eff idx {} id {} typ {} = {}", i, e.id, e.typ, n);
+        }
+        assert!(tajima.len() > 6);
+        assert_eq!(g.item_names.len(), g.items.len());
+        let (items, maps) = cached_names(&Path::new(env!("CARGO_MANIFEST_DIR")).join("run/cache"));
+        assert_eq!(items.len(), g.items.len());
+        eprintln!("item 481={} 831={} 455={}; map 53={} 139={}", items[481], items[831], items[455], maps[53], maps[139]);
+        assert!(maps.len() > 139);
     }
 
     #[test]

@@ -165,6 +165,92 @@ Thử riêng hai bước này, không làm nhiệm vụ: `run-once.sh --only <us
 Cả hai không có trong bot Java: gói -46/-40 lấy từ client mobile 4.1.1 qua các script Python
 (`hoatdong.py`, `mail_client.py`, `nhangiftcode.py`), log bắt đầu bằng `RUST ĐIỂM DANH` / `RUST GIFTCODE`.
 
+## Không nhận kinh nghiệm (tuỳ chọn, mặc định tắt)
+
+Bật trên web (**Cấu hình → Không nhận kinh nghiệm**) hoặc `--no-exp`. Tích = mọi nhân vật **không nhận EXP**,
+không xét level. Mỗi nhân vật, sau điểm danh/gift code và trước khi làm NV: về Làng Tone → Tajima (npc 12) →
+bấm menu 6. Nút này là công tắc và server chỉ báo trạng thái sau khi bấm (`Đã bật / Đã tắt không nhận kinh
+nghiệm`), nên bấm 1 lần để đọc, sai thì bấm lần 2 (logic của `uplevelvdmq` và `nhanexp_and_doiyenquaxu.py`).
+Kết quả lưu theo nhân vật (cột `noexp` của `nvhn-state.tsv`); trong cùng một ngày đã bật rồi thì không về Tajima nữa.
+
+Trên web (cột Trạng thái và bảng nhân vật):
+
+| Nhãn | Nghĩa |
+|---|---|
+| xanh **Không nhận EXP** | server báo đã bật |
+| vàng **Đang nhận EXP** | server báo đang tắt (bấm 2 lần vẫn chưa đúng) |
+| xám gạch ngang, viền đứt | server **không có** chức năng này: bấm Tajima 2 lần không thấy câu trả lời. Nhân vật vẫn chạy bình thường, ngày sau mới thử lại |
+| đỏ **Lỗi EXP** | không về được Làng Tone / không thấy Tajima, lần đăng nhập sau thử lại |
+
+Template NPC 12 trong dữ liệu client ghi mục 6 là "Cài đặt mời"; chỉ câu trả lời của server cho biết server có
+chức năng này hay không. Log: `RUST NOEXP`.
+
+## Farm sau khi xong NVHN (tuỳ chọn, mặc định tắt)
+
+Web: **Cấu hình → Sau khi xong NVHN: farm** (hoặc `--farm vdmq|nlsk`). **Chỉ tài khoản cuối cùng của mỗi luồng**,
+sau khi làm xong NVHN mọi nhân vật, đăng nhập lại bằng **nhân vật level cao nhất** và farm, **không tự dừng**
+(■ Dừng, watchdog đăng nhập lại, hoặc lịch chạy lại từ đầu thì làm NVHN rồi farm lại). `--workers 0` = mỗi tài
+khoản một luồng nên tài khoản nào cũng farm. Tài khoản đã có `worker.done` mà bấm ▶ Chạy tiếp thì vào farm luôn.
+Mất kết nối / server bảo trì: thử lại mãi (10 s, 20 s … 60 s) như bản Java.
+
+| | Vùng Đất Ma Quỷ (`vdmq`) | Nguyên liệu sự kiện (`nlsk`) |
+|---|---|---|
+| Vào map | Làng Tone → Kamakura → mục có chữ "ma quỷ" trong menu server → map 139 | đường thường tới map chọn trên web (`--farm-map`, mặc định 53 Động Tamatamo) |
+| Quái | quái thường level 60–69 | quái thường, không lọc level |
+| Nhặt | `item-vdmq.txt` (mặc định 455 456 454 575 573 577 574 778) | `item-nlsk.txt` |
+| Đổi khu | không (như Java) | khu ≥ 6 người → khu 1–5 người ít nhất; 10 phút không nhặt thêm gì → đổi khu |
+
+Chung cho cả hai (theo `uplevelvdmq` / `uplevelnlsk`): ngoài danh sách vẫn nhặt yên, bình HP/MP, vật phẩm sự kiện;
+không nhặt đồ trong `delllllllllll.txt`; xoá đồ đó khỏi túi lúc bắt đầu, mỗi 10 phút và khi còn < 5 ô; tự uống bình
+có sẵn khi HP/MP < 50%; thức ăn như NVHN. **Không nhận EXP**: tích ô ở trên = luôn bật; không tích = bật từ level
+`farm_noexp_level` (71), dưới thì tắt (0 = không đụng tới). Lên level khi đang farm thì về Tajima đổi rồi quay lại.
+Tuỳ chọn `--farm-buy` (mặc định tắt): mua Mặt nạ Jiraiya 613 / Konan 614 (45 lượng, Goosho shop Thời trang) và
+Thiên nhãn phù 538 (30 lượng, Goosho shop Cửa hàng) khi hết.
+
+Web: chọn map bằng ô số hoặc danh sách tên map; danh sách vật phẩm sẽ nhặt hiện id + tên (chỉ xem: sửa file
+`item-*.txt` ở gốc repo rồi Chạy lại). Bảng tài khoản: nhãn "Farm NLSK/VĐMQ", số vật phẩm trong túi và phần tăng
+từ lúc bắt đầu farm (mốc lưu ở `run/<username>/farm-start.tsv`), thẻ "Đang farm". Log: `RUST FARM`.
+
+Khác bản Java (cố ý): không dọn rương qua Kamakura (bước chuẩn bị NVHN đã dọn rương mỗi ngày), không hỏi hạn mặt
+nạ (cmd 42), NLSK đếm người theo bảng khu của NPC 13 thay vì đếm nhân vật trên màn hình.
+
+Đo trên nsm1 (2026-12-19, nhân vật lv71 Ninja kiếm, không bình): map 53 và 139 đều chết khoảng 15–17 giây một lần
+rồi tự quay lại, giống README của bản Java; map 53 khu vắng (0 người) có ~110 quái lẫn tinh anh chưa ai giết nên
+bot không có gì để đánh, vì vậy không chọn khu 0 người khi đổi khu vì đông. Server đang có hiệu ứng "Lạnh quá…
+hãy tìm Goosho mua lãnh dược" (giảm 50% sức đánh và hồi phục), bot chưa mua lãnh dược.
+
+## Lãnh dược 18h–6h (mặc định: mọi nhân vật)
+
+Từ 18:00 đến 06:00 (giờ VN) server gây "Hiệu ứng lạnh giá" (hiệu ứng 44: "Lạnh quá, sức đánh và khả năng hồi phục
+của bạn bị giảm đi 50%, hãy tìm gosho để mua lãnh dược!"). Trong khung giờ đó, nhân vật chưa có "Hiệu ứng lãnh dược"
+(hiệu ứng 45, 6 tiếng) thì: túi có lãnh dược (id 1080) → dùng; không có → về trường → Goosho (npc 26) → Cửa hàng
+(shop 14, cùng chỗ mua Tuần lộc) → mua 1 → dùng. Trường không có Goosho thì sang Làng Tone. Thiếu lượng / shop không
+có / 3 phút chưa tới được Goosho: bỏ qua, 10 phút sau xem lại.
+
+Kiểm tra ở mỗi bước của NVHN (nên nhân vật đang đánh ở map nhiệm vụ lúc 18:00 sẽ về trường mua) và của farm.
+Web: **Cấu hình → Lãnh dược 18h–6h**: mọi nhân vật / chỉ nhân vật farm / không mua; cờ `--lanh all|farm|off`.
+Log: `RUST LANH DUOC`.
+
+**Giá:** đo trên nsm1 (2026-12-19), mỗi lãnh dược bị trừ **50 lượng** (4262 → 4212 và 1562 → 1512, túi không còn
+lãnh dược nào), không phải 5. Gói mua giống hệt `Service.buyItem` của Java (số lượng 1). Log ghi số lượng thực bị trừ.
+
+## Bơm HP / MP (tuỳ chọn, mặc định tắt)
+
+Web: **Cấu hình → Bình HP / MP**. Tích **Bơm HP** thì hiện thêm: chọn bình mua (HP 3x = id 15 "Bình HP vừa", lv30,
+500 yên; HP 5x = id 16 "Bình HP lớn", lv50, 1000 yên) và **bơm khi máu dưới bao nhiêu %**. Tích **Bơm MP** tương tự
+(MP 3x = id 20, MP 5x = id 21). Áp dụng cho mọi nhân vật, cả lúc làm NVHN lẫn lúc farm. Dòng lệnh:
+`--auto-hp 50 --hp-item 16 --auto-mp 30 --mp-item 21 [--pot-stock 50]`.
+
+- **Uống**: như cài đặt "Dùng HP/MP khi còn dưới" của game Java (`Code.java:489-512`): HP mỗi 2 giây khi không còn
+  hiệu ứng hồi máu, MP mỗi 0,5 giây. Uống **đúng loại bình đã chọn** trước; hết thì uống bình cùng loại khác có trong túi.
+- **Mua**: còn dưới 10 bình thì mua tới "Mua tới số bình mỗi loại" (mặc định 50, mỗi lần tối đa 50, giữ lại 5.000
+  yên) ở Kiriko (npc 3) → Dược phẩm (Yên) (shop 7), như `uplevel35/M35HpPotions`. **Chỉ mua lúc đang đứng ở trường
+  hoặc làng** (sau khi chết, khi về trường trả nhiệm vụ), không bỏ map đang đánh để đi mua. Nhân vật dưới lv50
+  chọn bình 5x thì mua bình 3x; dưới lv30 không mua. Log: `RUST POTION`.
+
+Đo trên nsm1 (2026-12-19, kembo005 lv69, NVHN diệt 23 Kền kền xám ở map 139): không bơm thì 6 phút giết được 3/23
+(gần như lúc nào cũng nằm chết); bật bơm HP 5x < 50% và MP 5x < 30% thì 2,5 phút từ 4/23 lên 21/23.
+
 ## Thư mục `run/`
 
 | Đường dẫn | Nội dung |
@@ -173,6 +259,7 @@ Cả hai không có trong bot Java: gói -46/-40 lấy từ client mobile 4.1.1 
 | `<username>/worker.done` | Tài khoản đã chạy hết nhân vật |
 | `<username>/nvhn-state.tsv` | Nhân vật và bộ đếm nhiệm vụ theo ngày, ngày đã điểm danh |
 | `<username>/giftcode.tsv` | Trạng thái gift code của tài khoản |
+| `<username>/farm-start.tsv` | Số vật phẩm farm trong túi lúc bắt đầu farm |
 | `<username>/random` | Mã thiết bị 12 chữ số của tài khoản |
 | `worker.done` | Mọi tài khoản trong `account.csv` đã xong |
 | `controller.log` | Nhật ký điều khiển (bắt đầu, dừng, proxy, watchdog) |

@@ -260,7 +260,7 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
     let next = runner::next_scheduled(g, now).map(|t| t.to_string()).unwrap_or_else(|| "null".into());
     let _ = write!(
         o,
-        "\"cfg\":{{\"workers\":{},\"stagger_ms\":{},\"delete_items\":{},\"buy_hat\":{},\"buy_reindeer\":{},\"checkin\":{},\"gift\":{},\"gift_code\":{},\"use_proxy\":{},\"proxy_use_local\":{},\"watchdog_secs\":{},\"sched_enabled\":{},\"sched_start\":{},\"sched_hours\":{},\"sched_last\":{},\"next_run\":{},\"desired\":{}}},",
+        "\"cfg\":{{\"workers\":{},\"stagger_ms\":{},\"delete_items\":{},\"buy_hat\":{},\"buy_reindeer\":{},\"checkin\":{},\"gift\":{},\"gift_code\":{},\"no_exp\":{},\"farm\":{},\"farm_map\":{},\"farm_buy\":{},\"farm_noexp_level\":{},\"lanh\":{},\"hp_on\":{},\"hp_item\":{},\"hp_pct\":{},\"mp_on\":{},\"mp_item\":{},\"mp_pct\":{},\"pot_stock\":{},\"use_proxy\":{},\"proxy_use_local\":{},\"watchdog_secs\":{},\"sched_enabled\":{},\"sched_start\":{},\"sched_hours\":{},\"sched_last\":{},\"next_run\":{},\"desired\":{}}},",
         g.workers,
         g.stagger_ms,
         g.delete_items,
@@ -269,6 +269,19 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
         g.checkin,
         g.gift,
         js(&g.gift_code),
+        g.no_exp,
+        js(g.farm.key()),
+        g.farm_map,
+        g.farm_buy,
+        g.farm_noexp_level,
+        js(g.lanh.key()),
+        g.hp_on,
+        g.hp_item,
+        g.hp_pct,
+        g.mp_on,
+        g.mp_item,
+        g.mp_pct,
+        g.pot_stock,
         g.use_proxy,
         g.proxy_use_local,
         g.watchdog_secs,
@@ -318,7 +331,7 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
         let (pc, pm) = s.progress.unwrap_or((-1, -1));
         let _ = write!(
             o,
-            "{{\"i\":{},\"u\":{},\"ph\":\"{}\",\"lane\":{},\"lp\":{},\"ll\":{},\"px\":{},\"cur\":{},\"lv\":{},\"map\":{},\"mapn\":{},\"st\":{},\"pc\":{},\"pm\":{},\"hp\":{},\"mhp\":{},\"yen\":{},\"xu\":{},\"lg\":{},\"ev\":{},\"evt\":{},\"seen\":{},\"prog\":{},\"t0\":{},\"t1\":{},\"tr\":{},\"dc\":{},\"gift\":{},\"warn\":{},\"chars\":[",
+            "{{\"i\":{},\"u\":{},\"ph\":\"{}\",\"lane\":{},\"lp\":{},\"ll\":{},\"px\":{},\"cur\":{},\"lv\":{},\"map\":{},\"mapn\":{},\"st\":{},\"pc\":{},\"pm\":{},\"hp\":{},\"mhp\":{},\"yen\":{},\"xu\":{},\"lg\":{},\"ev\":{},\"evt\":{},\"seen\":{},\"prog\":{},\"t0\":{},\"t1\":{},\"tr\":{},\"dc\":{},\"gift\":{},\"warn\":{},\"farm\":{},\"fi\":[{}],\"chars\":[",
             i,
             js(&s.username),
             s.phase.key(),
@@ -347,12 +360,14 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
             s.tasks_run,
             s.disconnects,
             js(&s.gift),
-            js(&s.warn)
+            js(&s.warn),
+            js(&s.farm),
+            s.farm_items.iter().map(|(id, n, st)| format!("[{},{},{}]", id, n, st)).collect::<Vec<_>>().join(",")
         );
         for (k, ch) in s.chars.iter().enumerate() {
             let _ = write!(
                 o,
-                "{}{{\"n\":{},\"lv\":{},\"ph\":{},\"day\":{},\"c\":{},\"ex\":{},\"dn\":{},\"note\":{},\"up\":{},\"act\":{},\"left\":{},\"boss\":{},\"cave\":{},\"it\":{},\"ck\":{}}}",
+                "{}{{\"n\":{},\"lv\":{},\"ph\":{},\"day\":{},\"c\":{},\"ex\":{},\"dn\":{},\"note\":{},\"up\":{},\"act\":{},\"left\":{},\"boss\":{},\"cave\":{},\"it\":{},\"ck\":{},\"nx\":{},\"nxt\":{}}}",
                 if k > 0 { "," } else { "" },
                 js(&ch.name),
                 ch.level,
@@ -368,7 +383,9 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
                 ch.boss_left,
                 ch.cave_left,
                 ch.info_at,
-                ch.checkin_day
+                ch.checkin_day,
+                js(&ch.noexp),
+                ch.noexp_at
             );
         }
         o.push_str("]}");
@@ -467,6 +484,33 @@ fn store_accounts(h: &Handle, body: &[u8]) -> Result<String, String> {
     Ok(format!("Đã nạp {} tài khoản{}", n, if bad > 0 { format!(" (bỏ qua {} dòng sai định dạng)", bad) } else { String::new() }))
 }
 
+/// The farm's pickup lists (view only: edit `item-vdmq.txt` / `item-nlsk.txt`) with item
+/// names, and the map names, read from the cached server data (`run/cache`).
+fn farm_info_json(h: &Handle) -> String {
+    let (root, cache) = {
+        let c = h.borrow();
+        (c.base.root.clone(), c.base.run_dir.join("cache"))
+    };
+    let (items, maps) = crate::data::cached_names(&cache);
+    let list = |mode: config::Farm| -> String {
+        let file = crate::farm::item_file(&root, mode);
+        let ids = crate::farm::item_list(&root, mode);
+        let rows: Vec<String> = ids
+            .iter()
+            .map(|id| format!("[{},{}]", id, js(items.get(*id as usize).map(|s| s.as_str()).unwrap_or(""))))
+            .collect();
+        format!("{{\"file\":{},\"exists\":{},\"items\":[{}]}}", js(&file.display().to_string()), file.is_file(), rows.join(","))
+    };
+    let map_rows: Vec<String> = maps.iter().enumerate().map(|(i, n)| format!("[{},{}]", i, js(n))).collect();
+    format!(
+        "{{\"vdmq\":{},\"nlsk\":{},\"maps\":[{}],\"names\":{}}}",
+        list(config::Farm::Vdmq),
+        list(config::Farm::Nlsk),
+        map_rows.join(","),
+        !items.is_empty()
+    )
+}
+
 async fn route(h: &Handle, ws: &std::rc::Rc<std::cell::RefCell<WebState>>, req: Req) -> (u16, &'static str, String, Vec<u8>) {
     const JSON: &str = "application/json; charset=utf-8";
     let j = |(code, body): (u16, String)| (code, JSON, String::new(), body.into_bytes());
@@ -477,6 +521,7 @@ async fn route(h: &Handle, ws: &std::rc::Rc<std::cell::RefCell<WebState>>, req: 
             let body = state_json(h, &mut ws.borrow_mut(), since);
             (200, JSON, String::new(), body.into_bytes())
         }
+        ("GET", "/api/farm-info") => (200, JSON, String::new(), farm_info_json(h).into_bytes()),
         ("GET", "/api/log") => {
             let Some(path) = req.q("u").and_then(|u| log_path(h, u)) else { return j(err_json("không có tài khoản này")) };
             let from = req.q("from").and_then(|v| v.parse().ok());

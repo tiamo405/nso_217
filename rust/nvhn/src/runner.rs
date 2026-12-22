@@ -19,7 +19,7 @@ use std::time::Duration;
 use tokio::task::AbortHandle;
 
 use crate::auto::{Client, Shared};
-use crate::config::{self, Account, Opts};
+use crate::config::{self, Account, Farm, Lanh, Opts};
 use crate::hub::{self, Phase, Stat};
 use crate::proxy::{self, Proxy};
 use crate::{data, flow, logx, net, tilemap};
@@ -36,6 +36,23 @@ pub struct RunCfg {
     pub checkin: bool,
     pub gift: bool,
     pub gift_code: String,
+    /// "Không nhận kinh nghiệm" for every character.
+    pub no_exp: bool,
+    /// What the last account of each worker does after its daily tasks (`config::Farm`).
+    pub farm: Farm,
+    pub farm_map: i32,
+    pub farm_buy: bool,
+    pub farm_noexp_level: i32,
+    /// Lãnh dược at night (`config::Lanh`).
+    pub lanh: Lanh,
+    /// Drink HP / MP potions below a percentage, and buy them (`potion.rs`).
+    pub hp_on: bool,
+    pub hp_item: i32,
+    pub hp_pct: i32,
+    pub mp_on: bool,
+    pub mp_item: i32,
+    pub mp_pct: i32,
+    pub pot_stock: i32,
     pub use_proxy: bool,
     pub proxy_use_local: bool,
     pub watchdog_secs: u64,
@@ -59,6 +76,19 @@ impl RunCfg {
             checkin: o.checkin,
             gift: !o.gift_code.is_empty(),
             gift_code: if o.gift_code.is_empty() { "tanthu".to_string() } else { o.gift_code.clone() },
+            no_exp: o.no_exp,
+            farm: o.farm,
+            farm_map: o.farm_map,
+            farm_buy: o.farm_buy,
+            farm_noexp_level: o.farm_noexp_level,
+            lanh: o.lanh,
+            hp_on: o.auto_hp.is_some(),
+            hp_item: if o.hp_item == 0 { 15 } else { o.hp_item },
+            hp_pct: o.auto_hp.unwrap_or(50),
+            mp_on: o.auto_mp.is_some(),
+            mp_item: if o.mp_item == 0 { 20 } else { o.mp_item },
+            mp_pct: o.auto_mp.unwrap_or(30),
+            pot_stock: o.pot_stock,
             use_proxy: o.use_proxy,
             proxy_use_local: o.proxy_use_local,
             watchdog_secs: o.watchdog_secs,
@@ -72,7 +102,7 @@ impl RunCfg {
 
     pub fn encode(&self) -> String {
         format!(
-            "workers={}\nstagger_ms={}\ndelete_items={}\nbuy_hat={}\nbuy_reindeer={}\ncheckin={}\ngift={}\ngift_code={}\nuse_proxy={}\nproxy_use_local={}\nwatchdog_secs={}\nsched_enabled={}\nsched_start={}\nsched_hours={}\nsched_last={}\ndesired={}\n",
+            "workers={}\nstagger_ms={}\ndelete_items={}\nbuy_hat={}\nbuy_reindeer={}\ncheckin={}\ngift={}\ngift_code={}\nno_exp={}\nfarm={}\nfarm_map={}\nfarm_buy={}\nfarm_noexp_level={}\nlanh={}\nhp_on={}\nhp_item={}\nhp_pct={}\nmp_on={}\nmp_item={}\nmp_pct={}\npot_stock={}\nuse_proxy={}\nproxy_use_local={}\nwatchdog_secs={}\nsched_enabled={}\nsched_start={}\nsched_hours={}\nsched_last={}\ndesired={}\n",
             self.workers,
             self.stagger_ms,
             self.delete_items,
@@ -81,6 +111,19 @@ impl RunCfg {
             self.checkin,
             self.gift,
             self.gift_code,
+            self.no_exp,
+            self.farm.key(),
+            self.farm_map,
+            self.farm_buy,
+            self.farm_noexp_level,
+            self.lanh.key(),
+            self.hp_on,
+            self.hp_item,
+            self.hp_pct,
+            self.mp_on,
+            self.mp_item,
+            self.mp_pct,
+            self.pot_stock,
             self.use_proxy,
             self.proxy_use_local,
             self.watchdog_secs,
@@ -109,6 +152,52 @@ impl RunCfg {
                 "checkin" => self.checkin = b(v),
                 "gift" => self.gift = b(v),
                 "gift_code" => self.gift_code = config::clean_gift_code(v)?,
+                "no_exp" => self.no_exp = b(v),
+                "farm" => self.farm = Farm::parse(v).ok_or("Chế độ farm phải là off, vdmq hoặc nlsk")?,
+                "farm_map" => {
+                    let n = num("Map farm")?;
+                    if !(1..=255).contains(&n) {
+                        return Err("Map farm phải từ 1 đến 255".into());
+                    }
+                    self.farm_map = n as i32;
+                }
+                "farm_buy" => self.farm_buy = b(v),
+                "lanh" => self.lanh = Lanh::parse(v).ok_or("Lãnh dược phải là off, farm hoặc all")?,
+                "hp_on" => self.hp_on = b(v),
+                "mp_on" => self.mp_on = b(v),
+                "hp_item" => {
+                    let n = num("Bình HP")? as i32;
+                    if ![15, 16].contains(&n) {
+                        return Err("Bình HP phải là 15 (3x) hoặc 16 (5x)".into());
+                    }
+                    self.hp_item = n;
+                }
+                "mp_item" => {
+                    let n = num("Bình MP")? as i32;
+                    if ![20, 21].contains(&n) {
+                        return Err("Bình MP phải là 20 (3x) hoặc 21 (5x)".into());
+                    }
+                    self.mp_item = n;
+                }
+                "hp_pct" | "mp_pct" => {
+                    let n = num("Ngưỡng %")?;
+                    if !(1..=99).contains(&n) {
+                        return Err("Ngưỡng bơm phải từ 1 đến 99 %".into());
+                    }
+                    if k == "hp_pct" {
+                        self.hp_pct = n as i32;
+                    } else {
+                        self.mp_pct = n as i32;
+                    }
+                }
+                "pot_stock" => {
+                    let n = num("Số bình giữ trong túi")?;
+                    if !(10..=500).contains(&n) {
+                        return Err("Số bình giữ trong túi phải từ 10 đến 500".into());
+                    }
+                    self.pot_stock = n as i32;
+                }
+                "farm_noexp_level" => self.farm_noexp_level = num("Level không nhận EXP khi farm")?.min(200) as i32,
                 "use_proxy" => self.use_proxy = b(v),
                 "proxy_use_local" => self.proxy_use_local = b(v),
                 "watchdog_secs" => self.watchdog_secs = num("Watchdog")?.min(86_400),
@@ -339,6 +428,17 @@ impl Ctl {
         opts.buy_reindeer = self.cfg.buy_reindeer;
         opts.checkin = self.cfg.checkin;
         opts.gift_code = if self.cfg.gift { self.cfg.gift_code.clone() } else { String::new() };
+        opts.no_exp = self.cfg.no_exp;
+        opts.farm = self.cfg.farm;
+        opts.farm_map = self.cfg.farm_map;
+        opts.farm_buy = self.cfg.farm_buy;
+        opts.farm_noexp_level = self.cfg.farm_noexp_level;
+        opts.lanh = self.cfg.lanh;
+        opts.auto_hp = if self.cfg.hp_on { Some(self.cfg.hp_pct) } else { None };
+        opts.auto_mp = if self.cfg.mp_on { Some(self.cfg.mp_pct) } else { None };
+        opts.hp_item = if self.cfg.hp_on { self.cfg.hp_item } else { 0 };
+        opts.mp_item = if self.cfg.mp_on { self.cfg.mp_item } else { 0 };
+        opts.pot_stock = self.cfg.pot_stock;
         let del_ids = std::fs::read_to_string(opts.root.join("delllllllllll.txt")).map_err(|e| e.to_string()).and_then(|c| config::parse_delete_ids(&c));
         Arc::new(Shared {
             ep: net::Endpoint { addr: self.addr, host: self.host.clone(), port: self.port, proxy: None },
@@ -608,11 +708,15 @@ fn enqueue(h: &Handle, only: Option<Vec<usize>>, kind: &str) -> Result<String, S
             continue;
         }
         let li = c.acct_lane[i];
-        let phase = c.stats[i].lock().unwrap().phase;
+        let (phase, farmer) = {
+            let s = c.stats[i].lock().unwrap();
+            (s.phase, c.cfg.farm != Farm::Off && s.lane_pos == s.lane_len)
+        };
         if phase.active() || phase == Phase::Queued {
             continue;
         }
-        if phase == Phase::Done && !explicit {
+        // A worker's last account farms after its tasks: "done" does not end it.
+        if phase == Phase::Done && !explicit && !farmer {
             continue;
         }
         {
@@ -648,7 +752,7 @@ fn enqueue(h: &Handle, only: Option<Vec<usize>>, kind: &str) -> Result<String, S
             c.run_kind = kind.to_string();
         }
         let msg = format!(
-            "{}: {} tài khoản vào hàng chờ, {} luồng, giãn {} ms, xóa đồ={}, mua mũ={}, tuần lộc={}, điểm danh={}, giftcode={}. {}",
+            "{}: {} tài khoản vào hàng chờ, {} luồng, giãn {} ms, xóa đồ={}, mua mũ={}, tuần lộc={}, điểm danh={}, giftcode={}, không nhận EXP={}, farm sau NVHN={}, lãnh dược 18h-6h={}, bơm HP={}, bơm MP={}. {}",
             kind,
             added,
             c.lanes.iter().filter(|l| l.alive).count(),
@@ -658,6 +762,15 @@ fn enqueue(h: &Handle, only: Option<Vec<usize>>, kind: &str) -> Result<String, S
             c.cfg.buy_reindeer,
             c.cfg.checkin,
             if c.cfg.gift { c.cfg.gift_code.as_str() } else { "tắt" },
+            c.cfg.no_exp,
+            match c.cfg.farm {
+                Farm::Off => "tắt".to_string(),
+                Farm::Vdmq => "VĐMQ (tài khoản cuối mỗi luồng)".to_string(),
+                Farm::Nlsk => format!("NLSK map {} (tài khoản cuối mỗi luồng)", c.cfg.farm_map),
+            },
+            c.cfg.lanh.key(),
+            if c.cfg.hp_on { format!("<{}% bình {}", c.cfg.hp_pct, c.cfg.hp_item) } else { "tắt".to_string() },
+            if c.cfg.mp_on { format!("<{}% bình {}", c.cfg.mp_pct, c.cfg.mp_item) } else { "tắt".to_string() },
             c.proxy_note
         );
         c.say(msg.clone());
@@ -702,7 +815,13 @@ async fn lane_task(h: Handle, li: usize, delay: Duration) {
             s.rev = hub::next_rev();
             (s.lane_pos.max(1) - 1, s.lane_len.max(1))
         };
-        let _ = std::fs::remove_file(dir.join("worker.done"));
+        // Not in Java (farm.rs): the worker's last account farms once its tasks are done;
+        // with its `worker.done` already there (resume, watchdog, relogin) it farms at once.
+        let farm_after = sh.opts.farm != Farm::Off && pos + 1 == len;
+        let farm_direct = farm_after && dir.join("worker.done").is_file();
+        if !farm_direct {
+            let _ = std::fs::remove_file(dir.join("worker.done"));
+        }
         let echo = if sh.opts.echo { Some(user.clone()) } else { None };
         let mut log = logx::Logger::open(&dir, echo);
         log.stat = Some(stat.clone());
@@ -713,6 +832,8 @@ async fn lane_task(h: Handle, li: usize, delay: Duration) {
             crate::lg!(c.log, "RUST PROXY: luồng {} dùng SOCKS5 {}", li + 1, l);
         }
         c.ep.proxy = px;
+        c.farm.after = farm_after;
+        c.farm.direct = farm_direct;
         // Its own task: a crash in one account never takes its worker down.
         let t = tokio::task::spawn_local(flow::run_account(c, pos, len));
         h.borrow_mut().lanes[li].acct_abort = Some(t.abort_handle());
@@ -791,6 +912,17 @@ mod tests {
         c.sched_enabled = true;
         c.sched_start = "06:30".into();
         c.sched_hours = 2;
+        c.no_exp = true;
+        c.farm = Farm::Nlsk;
+        c.farm_map = 54;
+        c.farm_buy = true;
+        c.farm_noexp_level = 0;
+        c.lanh = Lanh::Farm;
+        c.hp_on = true;
+        c.hp_item = 16;
+        c.hp_pct = 40;
+        c.mp_item = 21;
+        c.pot_stock = 80;
         let text = c.encode();
         let mut d = cfg();
         d.apply(text.lines().filter_map(|l| l.split_once('='))).unwrap();
@@ -798,6 +930,10 @@ mod tests {
         assert!(d.apply([("sched_start", "25:00")].into_iter()).is_err());
         assert!(d.apply([("sched_hours", "0")].into_iter()).is_err());
         assert!(d.apply([("workers", "-1")].into_iter()).is_err());
+        assert!(d.apply([("farm", "abc")].into_iter()).is_err());
+        assert!(d.apply([("farm_map", "0")].into_iter()).is_err());
+        assert!(d.apply([("hp_item", "17")].into_iter()).is_err());
+        assert!(d.apply([("mp_pct", "100")].into_iter()).is_err());
         assert!(d.apply([("unknown", "x")].into_iter()).is_ok());
         assert_eq!(c, d);
     }

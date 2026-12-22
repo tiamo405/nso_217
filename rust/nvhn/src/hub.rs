@@ -83,6 +83,12 @@ pub struct CharStat {
     pub info_at: i64,
     /// Game day the daily check-in ("Điểm Danh") was last found done; 0 = never.
     pub checkin_day: i64,
+    /// "Không nhận kinh nghiệm" as the server last reported it (`noexp.rs`): `on`, `off`,
+    /// `na` (the server never answered the Tajima toggle: no such feature), `err`
+    /// (could not reach Tajima / no answer this time); empty = never checked.
+    pub noexp: String,
+    /// When `noexp` was read (epoch seconds).
+    pub noexp_at: i64,
 }
 
 pub struct AcctStat {
@@ -122,6 +128,10 @@ pub struct AcctStat {
     /// operator must act on (full bag, failed code…).
     pub gift: String,
     pub warn: String,
+    /// Farming after the daily tasks (`farm.rs`): `vdmq` / `nlsk`, empty = not farming.
+    pub farm: String,
+    /// Farm items in the bag: (item id, now, when the farm started).
+    pub farm_items: Vec<(i32, i32, i32)>,
     /// Bumped on every change, so the dashboard only fetches what moved.
     pub rev: u64,
 }
@@ -164,6 +174,8 @@ pub fn new_stat(username: &str) -> Stat {
         progress_at: 0,
         gift: String::new(),
         warn: String::new(),
+        farm: String::new(),
+        farm_items: Vec::new(),
         rev: next_rev(),
     }))
 }
@@ -188,10 +200,10 @@ fn clean(s: &str) -> String {
 }
 
 pub fn encode_chars(chars: &[CharStat]) -> String {
-    let mut out = String::from("# name\tlevel\tphai\tday\tcount\texact\tdone\tsig\tupdated\tnote\tactivity\tdaily_left\tboss_left\tcave_left\tinfo_at\tcheckin_day\n");
+    let mut out = String::from("# name\tlevel\tphai\tday\tcount\texact\tdone\tsig\tupdated\tnote\tactivity\tdaily_left\tboss_left\tcave_left\tinfo_at\tcheckin_day\tnoexp\tnoexp_at\n");
     for c in chars {
         out.push_str(&format!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             clean(&c.name),
             c.level,
             clean(&c.phai),
@@ -207,7 +219,9 @@ pub fn encode_chars(chars: &[CharStat]) -> String {
             c.boss_left,
             c.cave_left,
             c.info_at,
-            c.checkin_day
+            c.checkin_day,
+            clean(&c.noexp),
+            c.noexp_at
         ));
     }
     out
@@ -241,6 +255,8 @@ pub fn decode_chars(content: &str) -> Vec<CharStat> {
             cave_left: f.get(13).and_then(|v| v.parse().ok()).unwrap_or(0),
             info_at: f.get(14).and_then(|v| v.parse().ok()).unwrap_or(0),
             checkin_day: f.get(15).and_then(|v| v.parse().ok()).unwrap_or(0),
+            noexp: f.get(16).unwrap_or(&"").to_string(),
+            noexp_at: f.get(17).and_then(|v| v.parse().ok()).unwrap_or(0),
         });
     }
     out
@@ -368,6 +384,8 @@ mod tests {
                 cave_left: 1,
                 info_at: 1_797_000_001,
                 checkin_day: 20800,
+                noexp: "on".into(),
+                noexp_at: 1_797_000_002,
             },
             CharStat { name: "bb".into(), level: 20, phai: "Ninja đao".into(), note: "level=20 < 30,\tbỏ qua".into(), ..Default::default() },
         ];

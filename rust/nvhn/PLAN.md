@@ -179,6 +179,25 @@ Gói nhận: -46 action 0/1/3, -40 action 0/1/3, 92 (UTF prompt + short id, Cont
 -24/-26, chỉ được giữ lại trong lúc `Game::capture` bật. Bản Rust đăng nhập như client Java (2.1.7), còn
 -46/-40 vốn là gói của client mobile: nếu server không trả lời thì bước đó chỉ ghi log rồi bỏ qua.
 
+## 5c. Không nhận kinh nghiệm, farm sau NVHN (`noexp.rs`, `farm.rs`, cố ý khác Java)
+
+Bot NVHN Java không có. Hành vi lấy từ `uplevelvdmq/src/VdmqFarm.java`, `uplevelnlsk/src/NlskFarm.java`,
+`nhanexp_and_doiyenquaxu.py`; mọi gói gửi đã có sẵn ở `svc.rs`:
+
+| Việc | Gói | Nguồn |
+|---|---|---|
+| Tajima đổi Không nhận kinh nghiệm | 29 `menu(0, 12, 6, 0)` | Service.java:483, VdmqFarm.ensureNoExp |
+| Kamakura → VĐMQ | 40 `openMenu(5)`, 29 `menu(0, 5, idx, 0)` (idx theo chữ cmd 63) | Service.java:469/483, VdmqFarm.enter |
+| Bảng khu (đếm người) | 36 `openUIZone` **khi đứng ở NPC 13** | Service.java:440, Auto.fieldAB(int) |
+| Mua / dùng mặt nạ, phù | 13 `buyItem`, 11 `useItem` | Service.java:373/317, VdmqFarm.Buy |
+| Xoá đồ | 14 `saleItem1` | Service.java:355 |
+
+Gói nhận mới: không có; câu `Đã bật/Đã tắt không nhận kinh nghiệm` là -26 (đã bắt qua `Game::capture`), level quái
+đọc thêm từ gói quái có sẵn (`Mob.level`). Dữ liệu: tên vật phẩm, tên map, chữ menu tĩnh của NPC (`data.rs`).
+
+Đã học khi chạy thật: mở bảng khu (cmd 36) khi đứng xa NPC 13 thì server cho nhân vật chết (đây chính là cách
+"TS" của `Auto.fieldAH`) — đếm người phải đi tới NPC 13 trước.
+
 ## 6. Mốc
 
 1. Kết nối + đăng nhập + `AUTO ROSTER` (so với `examples.py`).

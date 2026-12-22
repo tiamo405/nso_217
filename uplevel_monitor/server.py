@@ -1,4 +1,4 @@
-"""Web monitor (chỉ đọc) cho worker uplevel/, uplevel35/, uplevel1to35/, uplevel35to49/, uplevel49to6x/ và uplevelvdmq/.
+"""Web monitor (chỉ đọc) cho worker uplevel/, uplevel35/, uplevel1to35/, uplevel35to49/, uplevel49to6x/, uplevelvdmq/ và uplevelnlsk/.
 
 Không điều khiển worker. Mỗi request đọc:
   - <runtime>/workers/worker-XX/home/status.properties  (UplevelStatus.java ghi mỗi 5 giây)
@@ -36,6 +36,7 @@ RUNTIMES: dict[str, Path] = {
     "uplevel35to49": Path(os.environ.get("UPLEVEL35TO49_WORKERS_DIR", REPO_DIR / "uplevel35to49" / "workers")),
     "uplevel49to6x": Path(os.environ.get("UPLEVEL49TO6X_WORKERS_DIR", REPO_DIR / "uplevel49to6x" / "workers")),
     "uplevelvdmq": Path(os.environ.get("UPLEVELVDMQ_WORKERS_DIR", REPO_DIR / "uplevelvdmq" / "workers")),
+    "uplevelnlsk": Path(os.environ.get("UPLEVELNLSK_WORKERS_DIR", REPO_DIR / "uplevelnlsk" / "workers")),
 }
 # Tiền tố dòng STATE dùng khi worker chạy bản build cũ chưa ghi status.properties.
 # uplevel1to35: As20 in "UPLEVEL STATE", As35 in "UPLEVEL35 STATE" -> lấy dòng nào mới hơn.
@@ -46,11 +47,13 @@ STATE_PREFIX: dict[str, tuple[str, ...]] = {
     "uplevel35to49": ("UPLEVEL35 STATE ",),
     "uplevel49to6x": ("UPLEVEL35 STATE ",),
     "uplevelvdmq": ("UPLEVEL35 STATE ",),
+    "uplevelnlsk": ("UPLEVEL35 STATE ",),
 }
-# Vật phẩm VDMQ (status.properties vdmqItems = "id:số lượng,...").
+# Vật phẩm VDMQ / NLSK (status.properties vdmqItems = "id:số lượng,...", uplevelnlsk dùng chung khóa).
 VDMQ_ITEMS = {
     455: "Tử tinh thạch sơ cấp", 456: "Tử tinh thạch trung cấp", 454: "Chuyển tinh thạch",
     575: "Linh lang hồ điệp", 573: "Lục thanh hoa", 577: "IK", 574: "Tử linh liên hoa", 778: "Thông linh thảo",
+    481: "Trái châu", 482: "Dây kim tuyến", 831: "Chuông vàng", 666: "Bơ", 667: "Kem", 668: "Đường bột",
 }
 
 
@@ -221,7 +224,8 @@ def worker_snapshot(runtime: str, worker_dir: Path) -> dict[str, object]:
         state = "stopped"
 
     status = parse_properties(_read(home / "status.properties"))
-    vdmq_start = parse_properties(_read(home / "vdmq-start.properties"))
+    vdmq_start = parse_properties(_read(home / ("nlsk-start.properties" if runtime == "uplevelnlsk"
+                                                else "vdmq-start.properties")))
     source = "status" if status else "log"
     if not status:
         status = last_state_line(log, STATE_PREFIX[runtime])

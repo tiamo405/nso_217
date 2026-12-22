@@ -125,6 +125,7 @@ kbd { font: inherit; font-size: .72rem; padding: 0 5px; border: 1px solid var(--
       <button data-rt="uplevel35to49">uplevel35to49</button>
       <button data-rt="uplevel49to6x">uplevel49to6x</button>
       <button data-rt="uplevelvdmq">uplevelvdmq</button>
+      <button data-rt="uplevelnlsk">uplevelnlsk</button>
       <label class="muted">Cảnh báo sau
         <select id="stale-sec">
           <option value="60">1 phút</option>
@@ -154,7 +155,7 @@ kbd { font: inherit; font-size: .72rem; padding: 0 5px; border: 1px solid var(--
           <th data-sort="xu" class="num">Xu</th>
           <th data-sort="yen" class="num">Yên</th>
           <th data-sort="map">Map · Task</th>
-          <th data-sort="vdmq_gain" title="Số lượng trong túi · (+ tăng so với lúc start-workers)">Vật phẩm VDMQ</th>
+          <th data-sort="vdmq_gain" title="Số lượng trong túi · (+ tăng so với lúc start-workers)">Vật phẩm VDMQ/NLSK</th>
           <th data-sort="cpu" class="num">CPU</th>
           <th data-sort="rss_mb" class="num">RAM</th>
           <th data-sort="log_mtime">Log cuối</th>
@@ -304,8 +305,8 @@ function render() {
     const loginErr = w.login_fails > 0
       ? ` · <span class="bad" title="${esc(w.login_error)}">lỗi ${w.login_fails} lần</span>` : "";
     const phase = live && w.phase === "login" ? `<div class="sub">đang đăng nhập${loginErr}</div>` : "";
-    const xp = w.vdmq_no_exp === "on" ? `<div><span class="xp xp-on" title="Đang bật Không nhận kinh nghiệm (lv ≥ 71)">Không nhận EXP</span></div>`
-      : w.vdmq_no_exp === "off" ? `<div><span class="xp xp-off" title="Đang tắt Không nhận kinh nghiệm (lv < 71)">Đang nhận EXP</span></div>` : "";
+    const xp = w.vdmq_no_exp === "on" ? `<div><span class="xp xp-on" title="Đang bật Không nhận kinh nghiệm">Không nhận EXP</span></div>`
+      : w.vdmq_no_exp === "off" ? `<div><span class="xp xp-off" title="Đang tắt Không nhận kinh nghiệm">Đang nhận EXP</span></div>` : "";
     const src = w.source === "log" ? `<div class="sub warn" title="Build cũ chưa có status.properties; đọc dòng STATE trong log">từ log</div>` : "";
     return `<tr data-key="${esc(key)}" class="${selected === key ? "selected" : ""}">
       <td>${esc(w.worker)}<div class="rt">${esc(w.runtime)}</div></td>
@@ -344,7 +345,7 @@ async function refresh() {
 // ---------------------------------------------------------------- ngăn chi tiết worker
 
 const ACC_LABEL = {done: "Xong", current: "Đang chạy", paused: "Dừng giữa chừng", pending: "Chờ", removed: "Không còn trong account.csv"};
-const MAX_LV = {uplevel35: 35, uplevel1to35: 35, uplevel35to49: 49, uplevel49to6x: 69, uplevelvdmq: 0};
+const MAX_LV = {uplevel35: 35, uplevel1to35: 35, uplevel35to49: 49, uplevel49to6x: 69, uplevelvdmq: 0, uplevelnlsk: 0};
 
 function openWorker(key, which) {
   if (which) { tab = which; localSet("tab", tab); }
@@ -390,7 +391,8 @@ function renderHead() {
 
 // uplevelvdmq: số lượng vật phẩm trong túi + phần tăng so với lúc khởi chạy (home/vdmq-start.properties).
 const VDMQ_SHORT = {455: "TTT sơ", 456: "TTT trung", 454: "Chuyển TT", 575: "Linh lang", 573: "Lục thanh",
-  577: "IK", 574: "Tử linh", 778: "Thông linh"};
+  577: "IK", 574: "Tử linh", 778: "Thông linh",
+  481: "Trái châu", 482: "Kim tuyến", 831: "Chuông vàng", 666: "Bơ", 667: "Kem", 668: "Đường bột"};
 const gainText = (g) => (g > 0 ? "+" : g < 0 ? "-" : "") + num(Math.abs(g));
 function vdmqCell(w) {
   const items = w.vdmq_items || [];
@@ -400,18 +402,24 @@ function vdmqCell(w) {
     `<span title="${esc(i.name)}">${esc(VDMQ_SHORT[i.id] || i.name)}</span><b>${num(i.qty)}</b>` +
     `<i class="${i.gain > 0 ? "up" : ""}">${i.gain === undefined ? "" : "(" + gainText(i.gain) + ")"}</i>`).join("") + `</div>`;
 }
+// Một thẻ tổng cho mỗi runtime farm vật phẩm (uplevelvdmq, uplevelnlsk) để số liệu hai loại đồ không lẫn nhau.
+const FARM_LABEL = {uplevelvdmq: "VDMQ", uplevelnlsk: "NLSK"};
 function vdmqSummary(all) {
-  const ws = all.filter((w) => (w.vdmq_items || []).length);
-  if (!ws.length) return [];
-  const gain = ws.reduce((t, w) => t + (w.vdmq_gain || 0), 0);
-  const tot = new Map(); // Map giữ thứ tự món như server trả
-  ws.forEach((w) => w.vdmq_items.forEach((i) => {
-    if (!tot.has(i.id)) tot.set(i.id, {id: i.id, name: i.name, qty: 0});
-    const t = tot.get(i.id);
-    t.qty += i.qty;
-    if (i.gain !== undefined) t.gain = (t.gain || 0) + i.gain;
-  }));
-  return [["VDMQ nhặt thêm (tổng)", gainText(gain) + vdmqCell({vdmq_items: [...tot.values()]})]];
+  return Object.keys(FARM_LABEL).flatMap((rt) => {
+    const ws = all.filter((w) => w.runtime === rt && (w.vdmq_items || []).length);
+    if (!ws.length) return [];
+    const gain = ws.reduce((t, w) => t + (w.vdmq_gain || 0), 0);
+    const tot = new Map(); // Map giữ thứ tự món như server trả
+    ws.forEach((w) => w.vdmq_items.forEach((i) => {
+      if (!tot.has(i.id)) tot.set(i.id, {id: i.id, name: i.name, qty: 0});
+      const t = tot.get(i.id);
+      t.qty += i.qty;
+      if (i.gain !== undefined) t.gain = (t.gain || 0) + i.gain;
+    }));
+    const since = Math.min(...ws.map((w) => w.vdmq_start_at || Infinity));
+    return [[`${FARM_LABEL[rt]} nhặt thêm (tổng ${ws.length} worker)`, gainText(gain)
+      + vdmqCell({vdmq_items: [...tot.values()], vdmq_start_at: isFinite(since) ? since : null})]];
+  });
 }
 function vdmqItems(w, all = false) {
   const items = (w.vdmq_items || []).filter((i) => all || i.qty > 0);
@@ -436,7 +444,7 @@ function renderInfo() {
     stat("CPU · RAM", (w.cpu === null ? "—" : w.cpu.toFixed(1) + "%") + " · " + (w.rss_mb === null ? "—" : Math.round(w.rss_mb) + " MB")),
     stat("Heartbeat", ageCell(w.updated_at, now, live, staleSec)),
     stat("Tiến triển", ageCell(w.progress_at, now, live, staleSec)),
-    (w.vdmq_items || []).length ? stat("Vật phẩm VDMQ (túi)", "", vdmqItems(w, true)) : "",
+    (w.vdmq_items || []).length ? stat("Vật phẩm VDMQ/NLSK (túi)", "", vdmqItems(w, true)) : "",
   ].join("");
 
   const accs = detail.accounts;
