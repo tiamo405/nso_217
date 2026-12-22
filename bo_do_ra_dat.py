@@ -147,6 +147,16 @@ class DropItemClient(_INVENTORY_MODULE.NSOClient):
     _wait_for_map_change = OfflineExpClient._wait_for_map_change
     move_to_map = OfflineExpClient.move_to_map
     drain = OfflineExpClient.drain
+    # move_to_map tự sát/hồi sinh về điểm lưu (tối đa 1 lần) khi bị kẹt chuyển map.
+    suicide_to_save_point = OfflineExpClient.suicide_to_save_point
+    CMD_SERVER_INFO = OfflineExpClient.CMD_SERVER_INFO
+    last_map_blocked = False
+    suicided = False
+
+    @property
+    def last_receive_error(self) -> str:
+        """receive() của parser hành trang chỉ hạ cờ connected khi mất kết nối."""
+        return "timeout" if self.connected else "mất kết nối"
 
     @staticmethod
     def _read_server_error(data: bytes) -> str:
