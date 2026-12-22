@@ -29,6 +29,8 @@ nên log tiếng Việt/emoji không lỗi mã hóa. Nút Dừng: Linux gửi SI
 
 - Mỗi chức năng là 1 màn hình, có form tham số, xem trước lệnh tương đương. Giá trị đã điền được nhớ trong trình duyệt.
 - Mặc định các ô lấy thẳng từ argparse của từng script (tiến trình riêng), nên sửa mặc định trong script là web tự theo.
+- Đổi yên và Chỉ bỏ đồ ra đất chạy được qua proxy SOCKS5 (chia đều luồng cho IP máy + từng proxy), có nút Kiểm tra proxy.
+- Mọi ô thời gian trên web tính bằng **ms**; web tự đổi sang giây khi gọi script (chạy script bằng tay vẫn dùng giây).
 - Xem nội dung CSV ở mọi chức năng; riêng `account-gd-nhan.csv` sửa/lưu được trên web (chạy khi chưa lưu sẽ hỏi lại).
 - Log: tab Console (`log/tools_web/<giờ>-<chức năng>.log`) + tab từng file log luồng của script (đổi yên, giftcode, giao dịch). Bấm Dừng để tắt job.
 - Job chạy trên web sẽ mất khi tắt web (tiến trình con vẫn chạy tiếp nếu chưa bấm Dừng).

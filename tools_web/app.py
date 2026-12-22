@@ -36,7 +36,8 @@ ADDR_RE = re.compile(r"^[A-Za-z0-9.-]+:\d{1,5}$")
 
 
 def F(name, label, kind="text", arg=None, default="", help="", choices=None, required=False):
-    """kind: csv | int | float | text | check | select | items. arg=None -> tham số vị trí.
+    """kind: csv | int | ms | text | check | select | items. arg=None -> tham số vị trí.
+    ms: trên web nhập mili giây, script vẫn nhận giây (build_args/fill_script_defaults tự đổi).
     items: danh sách ID item, mặc định = nội dung file của tham số; sửa trên web chỉ áp cho lần chạy đó."""
     return {"name": name, "label": label, "kind": kind, "arg": arg, "default": default,
             "help": help, "choices": choices, "required": required}
@@ -44,21 +45,26 @@ def F(name, label, kind="text", arg=None, default="", help="", choices=None, req
 
 ITEMS_HELP = "Sửa ở đây chỉ áp cho lần chạy này, file gốc không đổi"
 DELAYS = [
-    F("login_delay", "Nghỉ sau đăng nhập (giây)", "float", "--login-delay", help="Trống = mặc định script"),
-    F("character_delay", "Nghỉ giữa 2 nhân vật (giây)", "float", "--character-delay", help="Trống = mặc định script"),
-    F("account_delay", "Nghỉ giữa 2 tài khoản (giây)", "float", "--account-delay", help="Trống = mặc định script"),
+    F("login_delay", "Nghỉ sau đăng nhập (ms)", "ms", "--login-delay", help="Trống = mặc định script"),
+    F("character_delay", "Nghỉ giữa 2 nhân vật (ms)", "ms", "--character-delay", help="Trống = mặc định script"),
+    F("account_delay", "Nghỉ giữa 2 tài khoản (ms)", "ms", "--account-delay", help="Trống = mặc định script"),
+]
+PROXY_FIELDS = [
+    F("use_proxy", "Chạy qua proxy (chia đều luồng cho IP máy + từng proxy)", "check"),
+    F("proxies", "Proxy SOCKS5, mỗi dòng host:port:user:pass", "proxies", "--proxy-file", "proxy-tk.txt",
+      help="Chỉ dùng khi tích 'Chạy qua proxy'. Sửa ở đây chỉ áp cho lần chạy này, file gốc không đổi"),
 ]
 DROP_COMMON = [
     F("luong", "Số luồng", "int", "--luong", 1),
     F("max_accounts", "Giới hạn số tài khoản", "int", "--max-accounts", help="0/trống = tất cả"),
-    F("account_delay", "Nghỉ giữa tài khoản (giây)", "float", "--account-delay", help="Mặc định 11"),
-    F("drop_delay", "Nghỉ giữa mỗi item bỏ (giây)", "float", "--drop-delay", help="Mặc định 1"),
+    F("account_delay", "Nghỉ giữa tài khoản (ms)", "ms", "--account-delay", help="Mặc định 11000"),
+    F("drop_delay", "Nghỉ giữa mỗi item bỏ (ms)", "ms", "--drop-delay", help="Mặc định 1000"),
     F("drop_retries", "Số lần thử bỏ mỗi slot", "int", "--drop-retries", help="Mặc định 3"),
-    F("drop_retry_delay", "Nghỉ giữa lần thử bỏ (giây)", "float", "--drop-retry-delay", help="Mặc định 1"),
-    F("ready_delay", "Chờ sau khi vào khu (giây)", "float", "--ready-delay", help="Mặc định 1"),
-    F("login_timeout", "Timeout đăng nhập (giây)", "float", "--login-timeout", help="Mặc định 25"),
-    F("zone_timeout", "Timeout đổi khu (giây)", "float", "--zone-timeout", help="Mặc định 12"),
-    F("throw_timeout", "Timeout bỏ item (giây)", "float", "--throw-timeout", help="Mặc định 8"),
+    F("drop_retry_delay", "Nghỉ giữa lần thử bỏ (ms)", "ms", "--drop-retry-delay", help="Mặc định 1000"),
+    F("ready_delay", "Chờ sau khi vào khu (ms)", "ms", "--ready-delay", help="Mặc định 1000"),
+    F("login_timeout", "Timeout đăng nhập (ms)", "ms", "--login-timeout", help="Mặc định 25000"),
+    F("zone_timeout", "Timeout đổi khu (ms)", "ms", "--zone-timeout", help="Mặc định 12000"),
+    F("throw_timeout", "Timeout bỏ item (ms)", "ms", "--throw-timeout", help="Mặc định 8000"),
     F("max_map_steps", "Số bước đi map tối đa", "int", "--max-map-steps", help="Mặc định 25"),
     F("dry_run", "Dry-run (chỉ đọc bag, không bỏ)", "check", "--dry-run"),
 ]
@@ -80,15 +86,13 @@ TASKS = [
          F("character_name", "Chỉ tên nhân vật", "text", "--character-name"),
          F("character_index", "Chỉ index nhân vật", "int", "--character-index"),
          F("retry_attempts", "Số lần retry", "int", "--retry-attempts", help="Trống = mặc định script"),
-         F("retry_delay", "Nghỉ giữa retry (giây)", "float", "--retry-delay", help="Trống = mặc định script"),
+         F("retry_delay", "Nghỉ giữa retry (ms)", "ms", "--retry-delay", help="Trống = mặc định script"),
          F("failed_csv", "File lưu tài khoản lỗi", "text", "--failed-csv", help="Trống = <tên input>-failed.csv"),
          F("log_dir", "Thư mục log từng luồng", "text", "--log-dir", "log/nhanexp_and_doiyenquaxu"),
          F("log_file", "File log tổng", "text", "--log-file", help="Trống = <tên input>.log"),
          *DELAYS,
          F("dry_run", "Dry-run (chỉ xem, không bấm NPC)", "check", "--dry-run"),
-         F("use_proxy", "Chạy qua proxy (chia đều luồng cho IP máy + từng proxy)", "check"),
-         F("proxies", "Proxy SOCKS5, mỗi dòng host:port:user:pass", "proxies", "--proxy-file", "proxy-tk.txt",
-           help="Chỉ dùng khi tích 'Chạy qua proxy'. Sửa ở đây chỉ áp cho lần chạy này, file gốc không đổi"),
+         *PROXY_FIELDS,
      ]},
     {"id": "hoatdong", "group": "Tài nguyên", "title": "Điểm danh / Hoạt động",
      "script": "hoatdong.py",
@@ -111,7 +115,7 @@ TASKS = [
          F("code", "Mã quà tặng", "text", "--code", "tanthu", required=True),
          F("luong", "Số luồng", "int", "--luong", 10),
          F("max_accounts", "Giới hạn số tài khoản", "int", "--max-accounts", help="0/trống = tất cả"),
-         F("thread_delay", "Giãn khởi động giữa luồng (giây)", "float", "--thread-delay", help="Mặc định 2"),
+         F("thread_delay", "Giãn khởi động giữa luồng (ms)", "ms", "--thread-delay", help="Mặc định 2000"),
      ]},
     {"id": "gd_nhan", "group": "Giao dịch", "title": "1. Bật nhân vật nhận xu",
      "logs": ["log/giao-dich/*/*-nhan.log", "log/giao-dich/*/nhan-tong.log"],
@@ -152,10 +156,19 @@ TASKS = [
      "desc": "Bỏ vật phẩm không khóa ra đất (không mở item, không bán).",
      "fields": [
          F("csv_file", "File tài khoản", "csv", None, "account-bodo.csv"),
-         F("permanent_items", "ID item chỉ bỏ khi VĨNH VIỄN (có hạn thì giữ)", "items", "--permanent-items-file", help=ITEMS_HELP),
+         F("permanent_items", "ID item chỉ bỏ khi VĨNH VIỄN (có hạn thì giữ)", "items", "--permanent-items-file",
+           help=ITEMS_HELP + ". Không dùng khi tích ô 'Bỏ theo danh sách ID' bên dưới"),
+         F("use_drop_items", "Bỏ theo danh sách ID, KHÔNG check hạn (chỉ bỏ các ID trong danh sách dưới)", "check"),
+         F("drop_items", "ID item bỏ, không check hạn", "items", "--drop-items-file", "item_bo_dat.txt",
+           help="Chỉ dùng khi tích ô trên; item khóa vẫn giữ. " + ITEMS_HELP) | {"when": "use_drop_items"},
+         F("max_characters", "Số nhân vật/tài khoản", "select", "--max-characters",
+           choices=[["1", "1 nhân vật đầu"], ["2", "2 nhân vật đầu"], ["3", "3 nhân vật đầu"], ["0", "Tất cả"]],
+           help="Theo thứ tự nhân vật trong game"),
+         F("character_delay", "Nghỉ giữa 2 nhân vật (ms)", "ms", "--character-delay", help="Mặc định 11000"),
          F("map_id", "Map bỏ đồ ra đất", "int", "--map-id", help="Mặc định 69"),
          F("zone_id", "Khu bỏ đồ ra đất", "int", "--zone-id", help="Mặc định 22"),
          *DROP_COMMON,
+         *PROXY_FIELDS,
      ]},
     {"id": "tao_nv", "group": "Tài khoản", "title": "Tạo nhân vật",
      "script": "tao_nhan_vat.py",
@@ -170,8 +183,8 @@ TASKS = [
          F("so_nv", "Số nhân vật/tài khoản", "select", "--so-nv", "", choices=[["", "Mặc định script"], ["1", "1"]],
            help="tao_nhan_vat.py đang để MAX_CHARS = 1; muốn 2-3 nv thì sửa MAX_CHARS trong script"),
          F("workers", "Số luồng", "int", "--workers", 6),
-         F("delay", "Nghỉ sau mỗi tài khoản (giây)", "float", "--delay", help="Mặc định 2"),
-         F("create_delay", "Nghỉ giữa 2 lần tạo (giây)", "float", "--create-delay", help="Mặc định 1.5"),
+         F("delay", "Nghỉ sau mỗi tài khoản (ms)", "ms", "--delay", help="Mặc định 2000"),
+         F("create_delay", "Nghỉ giữa 2 lần tạo (ms)", "ms", "--create-delay", help="Mặc định 1500"),
      ]},
     {"id": "gen_acc", "group": "Tài khoản", "title": "Gen file tài khoản",
      "builtin": True,
@@ -219,6 +232,8 @@ def fill_script_defaults() -> None:
             value = by_flag.get(f["arg"] or "")
             if f["default"] not in ("", None) or value is None:
                 continue
+            if f["kind"] == "ms":
+                value = str(round(float(value) * 1000))
             path = Path(value)
             f["default"] = path.relative_to(ROOT).as_posix() if path.is_absolute() and ROOT in path.parents else value
             if f["help"].startswith(("Trống = mặc định script", "Mặc định ")):
@@ -230,6 +245,14 @@ for _t in TASKS:
     for _f in _t["fields"]:
         if _f["kind"] in ("items", "proxies"):
             _f["file"] = _f["default"]  # đường file gốc; default thật = nội dung file, đọc mỗi lần /api/meta
+
+
+def ms_to_seconds(raw: str) -> str:
+    """'1500' ms -> '1.5' giây cho tham số dòng lệnh."""
+    ms = int(raw)
+    if ms < 0:
+        raise ValueError("Thời gian (ms) không được âm")
+    return f"{ms / 1000:.3f}".rstrip("0").rstrip(".")
 
 
 def item_ids(text: str) -> set[str]:
@@ -316,14 +339,21 @@ def build_args(task: dict, values: dict, run_tag: str = "") -> list[str]:
         raw = values.get(f["name"], "")
         raw = raw.strip() if isinstance(raw, str) else raw
         if f["kind"] == "items":
+            when = f.get("when")  # danh sách chỉ dùng khi tích ô này; lúc đó luôn truyền file
+            if when and values.get(when) not in (True, "1", "true", "on"):
+                continue
             raw = str(raw or "")
             if not re.fullmatch(r"[\d\s,;]*", raw):
                 raise ValueError(f"{f['label']}: chỉ gồm số ID, ngăn cách bằng ; , dấu cách hoặc xuống dòng")
+            if when and not item_ids(raw):
+                raise ValueError(f"{f['label']}: danh sách trống")
             if item_ids(raw) != item_ids(items_text(f)):  # giống file gốc thì để script đọc file gốc
                 LOG_DIR.mkdir(parents=True, exist_ok=True)
                 tmp = LOG_DIR / f"{run_tag or time.strftime('%Y%m%d-%H%M%S')}-{f['name']}.txt"
                 tmp.write_text(";".join(sorted(item_ids(raw), key=int)), encoding="utf-8")
                 options += [f["arg"], tmp.relative_to(ROOT).as_posix()]
+            elif when:
+                options += [f["arg"], f["file"]]
             continue
         if f["kind"] == "proxies":
             if values.get("use_proxy") not in (True, "1", "true", "on"):
@@ -351,8 +381,8 @@ def build_args(task: dict, values: dict, run_tag: str = "") -> list[str]:
         raw = str(raw)
         if f["kind"] == "int":
             int(raw)
-        elif f["kind"] == "float":
-            float(raw)
+        elif f["kind"] == "ms":
+            raw = ms_to_seconds(raw)
         elif f["kind"] == "select" and raw not in [c[0] for c in f["choices"]]:
             raise ValueError(f"Giá trị không hợp lệ: {f['label']}")
         elif f["kind"] == "csv":
@@ -492,6 +522,8 @@ def run_task(task_id: str, data: dict = Body(...)):
     try:
         if task.get("builtin"):
             return {"message": gen_accounts(values)}
+        if not values.get("_ms"):  # trang mở từ bản cũ còn gửi thời gian theo giây
+            raise ValueError("Trang web đang là bản cũ, bấm F5 tải lại rồi chạy")
         server = str(data.get("server", "")).strip()
         if not ADDR_RE.match(server):
             raise ValueError("Chưa chọn server hợp lệ (host:port)")

@@ -62,7 +62,13 @@
 let META = null, current = null, watching = null, logOffset = 0, logTimer = null;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const saved = (id) => JSON.parse(localStorage.getItem('form:' + id) || '{}');
+// Bản cũ lưu thời gian theo giây (không có cờ _ms): đổi sang ms để 11 giây không thành 11 ms
+const saved = (id) => {
+  const s = JSON.parse(localStorage.getItem('form:' + id) || '{}');
+  if (!s._ms) for (const f of META.tasks.find(t => t.id === id).fields)
+    if (f.kind === 'ms' && s[f.name]) s[f.name] = String(Math.round(s[f.name] * 1000));
+  return s;
+};
 
 async function api(url, opts = {}) {
   const r = await fetch(url, {headers:{'Content-Type':'application/json'}, ...opts});
@@ -109,7 +115,7 @@ function fieldHtml(f, val) {
     <div id="proxyResult" class="hint"></div>${hint}</div>`;
   if (f.kind === 'csv') return `<div><label>${esc(f.label)}${req}</label><div class="row" style="flex-wrap:nowrap"><input id="${id}" list="csvlist" value="${esc(val)}" oninput="csvInfo(this)" onchange="loadCsv(this.value)">
     <button class="btn gray small" onclick="loadCsv($('#${id}').value)">Xem</button></div><div class="hint" data-csv-hint></div>${hint}</div>`;
-  const type = f.kind === 'int' || f.kind === 'float' ? `type="number" step="${f.kind === 'int' ? 1 : 'any'}"` : '';
+  const type = f.kind === 'int' || f.kind === 'ms' ? `type="number" min="0" step="${f.kind === 'int' ? 1 : 100}"` : '';
   return `<div><label>${esc(f.label)}${req}</label><input id="${id}" ${type} value="${esc(val)}" placeholder="${esc(f.help)}"></div>`;
 }
 
@@ -173,7 +179,7 @@ function show(id) {
 }
 
 function values() {
-  const v = {};
+  const v = {_ms: true};
   for (const f of current.fields) { const el = $('#f_' + f.name); v[f.name] = f.kind === 'check' ? el.checked : el.value; }
   return v;
 }
@@ -182,10 +188,10 @@ function preview() {
   const el = $('#cmdPreview'); if (!el) return;
   const v = values(), pos = [], opt = [];
   for (const f of current.fields) {
-    const x = v[f.name];
+    const x = f.kind === 'ms' && v[f.name] !== '' ? String(v[f.name] / 1000) : v[f.name];  // script nhận giây
     if (f.kind === 'check') { if (x && f.arg) opt.push(f.arg); continue; }
     if (f.kind === 'proxies') { if (v.use_proxy) opt.push(f.arg, x.trim() === f.default.trim() ? f.file : '<danh-sách-trên-web>'); continue; }
-    if (f.kind === 'items') { if (ids(x).join() !== ids(f.default).join()) opt.push(f.arg, '<danh-sách-trên-web>'); continue; }
+    if (f.kind === 'items') { if (f.when && !v[f.when]) continue; if (f.when && ids(x).join() === ids(f.default).join()) { opt.push(f.arg, f.file); continue; } if (ids(x).join() !== ids(f.default).join()) opt.push(f.arg, '<danh-sách-trên-web>'); continue; }
     if (x === '' || x == null) continue;
     if (f.arg === null) pos.push(x); else if (f.arg === '') opt.push(x); else opt.push(f.arg, x);
   }

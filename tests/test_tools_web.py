@@ -61,10 +61,23 @@ class ToolsWebTest(unittest.TestCase):
     def test_defaults_come_from_each_script(self):
         def default(task, arg):
             return next(f["default"] for f in web.TASK_BY_ID[task]["fields"] if f["arg"] == arg)
-        self.assertEqual(default("hoatdong", "--login-delay"), "11.0")
-        self.assertEqual(default("doiyen", "--login-delay"), "3.0")
+        self.assertEqual(default("hoatdong", "--login-delay"), "11000")
+        self.assertEqual(default("doiyen", "--login-delay"), "3000")
         self.assertEqual(default("open_bodo", "--max-accounts"), "0")
         self.assertEqual(default("bodo", "--map-id"), "69")
+
+    def test_time_fields_are_ms_on_web_and_seconds_for_scripts(self):
+        task = web.TASK_BY_ID["tao_nv"]
+        self.assertEqual(web.build_args(task, {"delay": "300", "create_delay": "1500"}),
+                         ["--delay", "0.3", "--create-delay", "1.5"])
+        self.assertEqual(web.build_args(task, {"delay": "0", "create_delay": "11000"}),
+                         ["--delay", "0", "--create-delay", "11"])
+        with self.assertRaises(ValueError):
+            web.build_args(task, {"delay": "-1"})
+        for t in web.TASKS:
+            for f in t["fields"]:
+                self.assertNotIn("giây", f["label"])
+                self.assertNotEqual(f["kind"], "float")
 
     def test_job_files_only_lists_logs_written_during_job(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(web, "ROOT", Path(tmp).resolve()):

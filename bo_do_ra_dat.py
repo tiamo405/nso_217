@@ -2,7 +2,7 @@
 """Bỏ vật phẩm không khóa ra đất.
 
 Luồng xử lý mỗi tài khoản:
-  1. Đăng nhập và chọn nhân vật đầu tiên.
+  1. Đăng nhập, lần lượt chọn --max-characters nhân vật đầu (mặc định 1, 0 = tất cả).
   2. Đi tới map 69, chuyển sang khu 22.
   3. Bỏ toàn bộ item không khóa ra đất.
 
@@ -17,14 +17,24 @@ Mặc định chạy trên ``account-bodo.csv``:
 Vật phẩm có ID trong ``item_vinh_vien.txt`` chỉ được bỏ nếu server báo
 ``isExpires=False``. Vật phẩm có hạn trong danh sách này sẽ được giữ lại.
 
+Chỉ bỏ item có ID trong một danh sách, KHÔNG kiểm tra hạn (bỏ qua
+``item_vinh_vien.txt``; item khóa vẫn giữ):
+
+    python3 bo_do_ra_dat.py --drop-items-file item_bo_dat.txt
+
 Có thể xem trước danh sách item mà không bỏ item:
 
     python3 bo_do_ra_dat.py --dry-run
+
+Chạy qua proxy SOCKS5 (chia đều luồng cho IP máy + từng proxy):
+
+    python3 bo_do_ra_dat.py --luong 10 --max-characters 0 --proxy-file proxy-tk.txt
 """
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import importlib.util
+import itertools
 import sys
 import threading
 import time
@@ -32,6 +42,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional, Sequence
 
+import proxy_util
 from nhanexp_and_doiyenquaxu import MapState, OfflineExpClient, read_accounts
 
 
@@ -78,11 +89,16 @@ _INVENTORY_MODULE.NSOClient._parse_item_templates = _threadsafe_parse_item_templ
 @dataclass
 class DropResult:
     processed: bool = False
+    characters: int = 0
     matched: int = 0
     dropped: int = 0
     skipped_expiring: int = 0
     permanent_dropped: dict[int, tuple[str, int, int]] = field(default_factory=dict)
     failed: int = 0
+
+
+# Proxy của luồng hiện tại (None = IP máy); gán khi luồng khởi tạo trong main().
+_WORKER = threading.local()
 
 
 class DropItemClient(_INVENTORY_MODULE.NSOClient):
@@ -106,6 +122,22 @@ class DropItemClient(_INVENTORY_MODULE.NSOClient):
         # nhau, còn parser hành trang lấy từ del-item-hanhtrang.py để tránh
         # lệch layout giữa client 2.1.7 và server hiện tại.
         self.map_state = MapState()
+
+    def connect(self) -> bool:
+        proxy = getattr(_WORKER, "proxy", None)
+        if proxy is None:
+            return super().connect()
+        try:
+            self.sock = proxy_util.open_socket(
+                self.host, self.port, proxy, timeout=self.timeout
+            )
+            self._exchange_key()
+            self.connected = bool(self.key)
+            return self.connected
+        except Exception as exc:
+            print(f"    ❌ Không thể kết nối qua proxy {proxy_util.label(proxy)}: {exc}")
+            self.disconnect()
+            return False
 
     _parse_map = staticmethod(OfflineExpClient._parse_map)
     move_character = OfflineExpClient.move_character
@@ -312,7 +344,12 @@ def drop_unlocked_items(
     permanent_item_ids,
     args: argparse.Namespace,
 ) -> DropResult:
-    """Bỏ item không khóa, giữ item có hạn thuộc danh sách vĩnh viễn."""
+    """Bỏ item không khóa.
+
+    Mặc định: giữ item có hạn thuộc danh sách vĩnh viễn. Nếu có
+    args.drop_item_ids: chỉ bỏ đúng các ID đó, không kiểm tra hạn.
+    """
+    drop_item_ids = args.drop_item_ids
     result = DropResult()
     unlocked_items = [
         item for item in client.bag if item is not None and not item.is_lock
@@ -320,12 +357,18 @@ def drop_unlocked_items(
     expiring_permanent_items = [
         item
         for item in unlocked_items
-        if item.template_id in permanent_item_ids and item.is_expires
+        if drop_item_ids is None
+        and item.template_id in permanent_item_ids
+        and item.is_expires
     ]
     targets = [
         item
         for item in unlocked_items
-        if not (item.template_id in permanent_item_ids and item.is_expires)
+        if (
+            item.template_id in drop_item_ids
+            if drop_item_ids is not None
+            else not (item.template_id in permanent_item_ids and item.is_expires)
+        )
     ]
     result.matched = len(targets)
     result.skipped_expiring = len(expiring_permanent_items)
@@ -350,7 +393,9 @@ def drop_unlocked_items(
     for item_number, item in enumerate(targets):
         if args.dry_run:
             reason = (
-                "vĩnh viễn trong item_vinh_vien.txt"
+                "nằm trong danh sách ID bỏ, không check hạn"
+                if drop_item_ids is not None
+                else "vĩnh viễn trong item_vinh_vien.txt"
                 if item.template_id in permanent_item_ids
                 else "không nằm trong item_vinh_vien.txt"
             )
@@ -393,7 +438,7 @@ def drop_unlocked_items(
 
         if dropped:
             result.dropped += 1
-            if item.template_id in permanent_item_ids:
+            if item.template_id in permanent_item_ids and not item.is_expires:
                 name, stacks, quantity = result.permanent_dropped.get(
                     item.template_id, (item.name, 0, 0)
                 )
@@ -417,83 +462,126 @@ def drop_unlocked_items(
     return result
 
 
+def _merge_result(total: DropResult, result: DropResult) -> None:
+    """Cộng dồn số liệu item (không đụng tới processed)."""
+    total.characters += result.characters
+    total.matched += result.matched
+    total.dropped += result.dropped
+    total.skipped_expiring += result.skipped_expiring
+    total.failed += result.failed
+    for template_id, (name, stacks, quantity) in result.permanent_dropped.items():
+        old_name, old_stacks, old_quantity = total.permanent_dropped.get(
+            template_id, (name, 0, 0)
+        )
+        total.permanent_dropped[template_id] = (
+            old_name,
+            old_stacks + stacks,
+            old_quantity + quantity,
+        )
+
+
+def process_character(
+    client: DropItemClient,
+    username: str,
+    character_name: str,
+    args: argparse.Namespace,
+    permanent_item_ids,
+) -> DropResult:
+    """Vào nhân vật, đi tới map/khu rồi bỏ đồ. ``client`` đã đăng nhập xong."""
+    if not client.select_character_and_load_map(character_name):
+        return DropResult(failed=1)
+
+    if args.ready_delay > 0:
+        time.sleep(args.ready_delay)
+
+    print(
+        f"    🗺️ Vị trí ban đầu: map={client.map_state.map_id}, "
+        f"khu={client.map_state.zone_id}"
+    )
+    if not client.move_to_map(args.map_id, max_steps=args.max_map_steps):
+        print(f"    ❌ Không đi được tới map {args.map_id}")
+        return DropResult(failed=1)
+    print(f"    ✅ Đã tới map {client.map_state.map_id}")
+
+    if not client.change_zone(args.zone_id, args.map_id, timeout=args.zone_timeout):
+        return DropResult(failed=1)
+    if (
+        client.map_state.map_id != args.map_id
+        or client.map_state.zone_id != args.zone_id
+    ):
+        print(
+            f"    ❌ Chưa ở đúng vị trí cuối: "
+            f"map={client.map_state.map_id}, khu={client.map_state.zone_id}"
+        )
+        return DropResult(failed=1)
+    print(f"    ✅ Đúng vị trí mục tiêu: map={args.map_id}, khu={args.zone_id}")
+
+    # Xả packet di chuyển còn tồn trước khi bỏ item.
+    client.drain(0.8)
+    result = drop_unlocked_items(
+        client, username, character_name, permanent_item_ids, args
+    )
+    result.processed = True
+    result.characters = 1
+    return result
+
+
 def process_account(
     username: str,
     password: str,
     args: argparse.Namespace,
     permanent_item_ids,
 ) -> DropResult:
-    client = DropItemClient(args.host, args.port)
-    result = DropResult()
-    try:
-        print(f"  🔐 Đăng nhập: {username}")
-        if not client.connect() or not client.login(
-            username, password, login_timeout=args.login_timeout
-        ):
-            result.failed = 1
-            return result
-        if not client.characters:
-            print("    ❌ Tài khoản không có nhân vật")
-            result.failed = 1
-            return result
+    """Xử lý args.max_characters nhân vật đầu (0 = tất cả).
 
-        character_name = client.characters[0]
-        print(f"    👤 Chỉ xử lý nhân vật đầu tiên: {character_name}")
-        if not client.select_character_and_load_map(character_name):
-            result.failed = 1
-            return result
-
-        if args.ready_delay > 0:
-            time.sleep(args.ready_delay)
-
-        print(
-            f"    🗺️ Vị trí ban đầu: map={client.map_state.map_id}, "
-            f"khu={client.map_state.zone_id}"
-        )
-        if not client.move_to_map(args.map_id, max_steps=args.max_map_steps):
-            print(f"    ❌ Không đi được tới map {args.map_id}")
-            result.failed += 1
-            return result
-        print(f"    ✅ Đã tới map {client.map_state.map_id}")
-
-        if not client.change_zone(
-            args.zone_id, args.map_id, timeout=args.zone_timeout
-        ):
-            result.failed += 1
-            return result
-        if (
-            client.map_state.map_id != args.map_id
-            or client.map_state.zone_id != args.zone_id
-        ):
+    Mỗi nhân vật là một phiên đăng nhập riêng; một nhân vật lỗi không chặn các
+    nhân vật còn lại.
+    """
+    total = DropResult()
+    names: list[str] = []
+    index = 0
+    while index == 0 or index < len(names):
+        if index and args.character_delay > 0:
             print(
-                f"    ❌ Chưa ở đúng vị trí cuối: "
-                f"map={client.map_state.map_id}, khu={client.map_state.zone_id}"
+                f"  ⏳ {username}: nghỉ {args.character_delay:g} giây "
+                "trước nhân vật tiếp theo..."
             )
-            result.failed += 1
-            return result
-        print(f"    ✅ Đúng vị trí mục tiêu: map={args.map_id}, khu={args.zone_id}")
+            time.sleep(args.character_delay)
 
-        # Xả packet di chuyển còn tồn trước khi bỏ item.
-        client.drain(0.8)
-        drop_result = drop_unlocked_items(
-            client,
-            username,
-            character_name,
-            permanent_item_ids,
-            args,
-        )
-        result.matched = drop_result.matched
-        result.dropped = drop_result.dropped
-        result.skipped_expiring = drop_result.skipped_expiring
-        result.failed += drop_result.failed
-        result.processed = True
-        return result
-    except Exception as exc:
-        print(f"    ❌ Lỗi xử lý tài khoản {username}: {exc}")
-        result.failed += 1
-        return result
-    finally:
-        client.disconnect()
+        client = DropItemClient(args.host, args.port)
+        try:
+            print(f"  🔐 Đăng nhập: {username}")
+            if not client.login(username, password, login_timeout=args.login_timeout):
+                print(f"    ❌ Không đăng nhập được {username}")
+                total.failed += 1
+            elif not client.characters:
+                print(f"    ❌ Tài khoản {username} không có nhân vật")
+                total.failed += 1
+            else:
+                if not names:
+                    names = list(client.characters)
+                    if args.max_characters:
+                        names = names[:args.max_characters]
+                    print(
+                        f"    👥 {username}: xử lý {len(names)}/"
+                        f"{len(client.characters)} nhân vật: {', '.join(names)}"
+                    )
+                print(
+                    f"    👤 {username}: nhân vật {index + 1}/{len(names)}: "
+                    f"{names[index]}"
+                )
+                result = process_character(
+                    client, username, names[index], args, permanent_item_ids
+                )
+                _merge_result(total, result)
+                total.processed = total.processed or result.processed
+        except Exception as exc:
+            print(f"    ❌ Lỗi xử lý tài khoản {username}: {exc}")
+            total.failed += 1
+        finally:
+            client.disconnect()
+        index += 1
+    return total
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -514,6 +602,24 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=0,
         help="Chỉ chạy N tài khoản đầu tiên; 0 là không giới hạn",
+    )
+    parser.add_argument(
+        "--max-characters",
+        type=int,
+        default=1,
+        help="Số nhân vật xử lý mỗi tài khoản, theo thứ tự trong game (mặc định: 1; 0 = tất cả)",
+    )
+    parser.add_argument(
+        "--character-delay",
+        type=float,
+        default=11.0,
+        help="Thời gian nghỉ giữa 2 nhân vật cùng tài khoản (mặc định 11 giây)",
+    )
+    parser.add_argument(
+        "--proxy-file",
+        type=Path,
+        help="File proxy SOCKS5 (mỗi dòng host:port:user:pass, như proxy-tk.txt). "
+             "Chia đều luồng cho IP máy + từng proxy",
     )
     parser.add_argument("--host", default=DEFAULT_HOST)
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
@@ -563,6 +669,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--permanent-items-file", type=Path, default=DEFAULT_PERMANENT_ITEMS_FILE,
                         help="File ID item chỉ bỏ khi vĩnh viễn, có hạn thì giữ (mặc định: item_vinh_vien.txt)")
+    parser.add_argument("--drop-items-file", type=Path,
+                        help="File ID item: CHỈ bỏ các ID này, không kiểm tra hạn "
+                             "(bỏ qua --permanent-items-file)")
+    parser.set_defaults(drop_item_ids=None)
     return parser
 
 
@@ -575,6 +685,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 2
     if args.max_accounts < 0:
         print("❌ --max-accounts không được âm")
+        return 2
+    if args.max_characters < 0:
+        print("❌ --max-characters không được âm")
+        return 2
+    if args.character_delay < 0:
+        print("❌ --character-delay không được âm")
         return 2
     if args.map_id < 0 or args.zone_id < 0:
         print("❌ map-id và zone-id không được âm")
@@ -594,6 +710,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.luong <= 0:
         print("❌ --luong phải lớn hơn 0")
         return 2
+    proxies = []
+    if args.proxy_file:
+        try:
+            proxies = proxy_util.parse_proxies(
+                args.proxy_file.read_text(encoding="utf-8-sig")
+            )
+        except Exception as exc:
+            print(f"❌ Không đọc được file proxy: {exc}")
+            return 2
+        if not proxies:
+            print("❌ File proxy không có proxy nào")
+            return 2
     if not DEFAULT_PERMANENT_ITEMS_FILE.is_file():
         print(f"❌ Không tìm thấy file item: {DEFAULT_PERMANENT_ITEMS_FILE}")
         return 2
@@ -605,12 +733,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except Exception as exc:
         print(f"❌ Không đọc được dữ liệu đầu vào: {exc}")
         return 2
+    if args.drop_items_file:
+        try:
+            args.drop_item_ids = _INVENTORY_MODULE.read_item_ids(args.drop_items_file)
+        except Exception as exc:
+            print(f"❌ Không đọc được danh sách ID bỏ: {exc}")
+            return 2
+        if not args.drop_item_ids:
+            print(f"❌ {args.drop_items_file} không có item ID hợp lệ")
+            return 2
     if args.max_accounts:
         accounts = accounts[:args.max_accounts]
     if not accounts:
         print("❌ CSV không có tài khoản hợp lệ")
         return 2
-    if not permanent_item_ids:
+    if not permanent_item_ids and args.drop_item_ids is None:
         print(
             f"⚠️ {DEFAULT_PERMANENT_ITEMS_FILE.name} không có item ID hợp lệ; "
             "mọi item không khóa sẽ được bỏ"
@@ -619,13 +756,27 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     print(
         f"NSO BỎ ĐỒ RA ĐẤT: {len(accounts)} tài khoản | "
         f"map={args.map_id}, khu={args.zone_id} | "
-        f"ID kiểm tra vĩnh viễn={len(permanent_item_ids)} | "
-        f"luồng={min(args.luong, len(accounts))} | mode={mode}"
+        + (
+            f"ID kiểm tra vĩnh viễn={len(permanent_item_ids)} | "
+            if args.drop_item_ids is None
+            else f"CHỈ bỏ {len(args.drop_item_ids)} ID trong danh sách, không check hạn | "
+        )
+        + f"nhân vật/tài khoản={args.max_characters or 'tất cả'} | "
+        f"luồng={min(args.luong, len(accounts))} | "
+        f"proxy={len(proxies)} (+IP máy) | mode={mode}"
     )
 
     accounts_done = 0
     total = DropResult()
     effective_workers = min(args.luong, len(accounts))
+
+    lane_numbers = itertools.count()
+
+    def init_worker():
+        lane = next(lane_numbers)
+        _WORKER.proxy = proxy_util.lane_proxy(lane, proxies)
+        if proxies:
+            print(f"🌐 Luồng {lane + 1} chạy qua {proxy_util.label(_WORKER.proxy)}", flush=True)
 
     def run_account(account_number, username, password, stagger_accounts):
         print(
@@ -652,6 +803,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     with ThreadPoolExecutor(
         max_workers=effective_workers,
         thread_name_prefix="bo-do-ra-dat",
+        initializer=init_worker,
     ) as executor:
         futures = {
             executor.submit(
@@ -674,23 +826,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 result = DropResult(failed=1)
             if result.processed:
                 accounts_done += 1
-            total.matched += result.matched
-            total.dropped += result.dropped
-            total.skipped_expiring += result.skipped_expiring
-            total.failed += result.failed
-            for template_id, stats in result.permanent_dropped.items():
-                name, stacks, quantity = stats
-                old_name, old_stacks, old_quantity = total.permanent_dropped.get(
-                    template_id, (name, 0, 0)
-                )
-                total.permanent_dropped[template_id] = (
-                    old_name,
-                    old_stacks + stacks,
-                    old_quantity + quantity,
-                )
+            _merge_result(total, result)
 
     print(
         f"\n=== HOÀN TẤT: {accounts_done}/{len(accounts)} tài khoản có kết quả | "
+        f"nhân vật đã xử lý={total.characters} | "
         f"item được chọn bỏ={total.matched} | đã bỏ đất={total.dropped} | "
         f"giữ item có hạn={total.skipped_expiring} | "
         f"thất bại={total.failed} ==="
