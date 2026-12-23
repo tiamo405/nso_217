@@ -91,6 +91,10 @@ pub struct Client {
     /// Hunting a Tà Thú (`Auto instanceof TaThu`): it lives in every fifth zone, and drops never
     /// keep us from looking in the next one.
     pub boss_zones: bool,
+    /// Yên that buying potions must leave for food.
+    pub reserve_yen: i32,
+    /// When to look at the daily check-in again (`checkin.rs`).
+    pub checkin_at: u64,
     /// A character was left for tomorrow (daily limit): the account is not finished.
     pub later: bool,
     next_char_update: Instant,
@@ -197,6 +201,8 @@ impl Client {
             spend_points: true,
             hold_map: false,
             boss_zones: false,
+            reserve_yen: crate::upkeep::RESERVE_YEN,
+            checkin_at: 0,
             later: false,
             next_char_update: Instant::now(),
             last_food_log: 0,
@@ -231,6 +237,8 @@ impl Client {
         self.game_ready = false;
         self.hold_map = false;
         self.boss_zones = false;
+        self.reserve_yen = crate::upkeep::RESERVE_YEN;
+        self.checkin_at = 0;
         self.route_fails = 0;
         self.pick_id = -1;
         self.routing = false;
@@ -1157,7 +1165,7 @@ impl Client {
                     let t = &d.skill_tpls[s.tpl as usize];
                     let tid = t.id as i32;
                     if t.typ == 2 {
-                        if tid != 31 && (tid != 6 || self.g.is_human) {
+                        if tid != 31 && tid != skill::STEALTH && (tid != 6 || self.g.is_human) {
                             let secs = (now / 1000) as i32;
                             let active = self.g.effs.iter().any(|e| {
                                 let et = d.effs.get(e.tpl as usize);
@@ -1320,10 +1328,13 @@ impl Client {
     pub fn use_potion(&mut self, typ: i8) -> bool {
         let d = self.g.data.clone().expect("game data");
         let lv = self.g.level;
-        let slot = self.g.bag.iter().position(|s| match s {
+        let o = &self.sh.opts;
+        // The kind chosen in the settings first.
+        let chosen = if typ == 16 { o.auto_hp } else { o.auto_mp }.and_then(|p| p.usable(lv)).and_then(|id| self.g.bag_find(id));
+        let slot = chosen.or_else(|| self.g.bag.iter().position(|s| match s {
             Some(i) => d.item(i.tpl).map(|t| t.typ == typ && t.level as i32 <= lv).unwrap_or(false),
             None => false,
-        });
+        }));
         match slot {
             Some(i) => {
                 svc::use_item(&mut self.out, i as i32);

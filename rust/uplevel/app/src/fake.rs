@@ -8,7 +8,7 @@
 //! Account names pick the starting point: `t12` starts at task 12, `t09x12` also ends when
 //! task 12 comes, anything else starts from nothing. A trailing `f` = the gift code was used
 //! before (task 12 has to be farmed); `b` = the same with xu to buy the pieces, `p` = with xu
-//! for one piece only; `d` = Rikudou has one daily task left today (task 30); `k` = owns the token
+//! for one piece only; `d` = Rikudou has one daily task left today (task 30); `r` = has 1500 lượng; `k` = owns the token
 //! that ends task 29.
 
 use std::cell::RefCell;
@@ -30,9 +30,9 @@ const TILE: i8 = 1;
 const HP: i32 = 1000;
 const WEAPON: [i32; 7] = [194, 94, 114, 99, 109, 105, 119];
 #[rustfmt::skip]
-const START_LEVEL: [i32; 33] = [
+const START_LEVEL: [i32; 34] = [
     1, 1, 2, 3, 3, 4, 5, 6, 7, 8, 10, 10, 11, 13, 14, 16, 18, 20, 25, 26, 27, 29, 30, 32,
-    34, 36, 37, 38, 40, 42, 44, 46, 48];
+    34, 36, 37, 38, 40, 42, 44, 46, 48, 49];
 /// Where task 24's map (item 234) has to be used, and where task 32's rod.
 const TREASURE: (i32, i32, i32) = (66, 899, 360);
 const FALLS: (i32, i32, i32) = (38, 180, 360);
@@ -104,6 +104,8 @@ pub struct Hero {
     mail: bool,
     kicked: bool,
     pub locked: bool,
+    /// Checked in today.
+    pub checked: bool,
     pub upgrades: u32,
     pub deaths: u32,
     kills: i32,
@@ -152,6 +154,8 @@ struct Conn {
     /// A task NPC's menu is still open.
     stale: bool,
     foe_hp: i32,
+    /// Skill template of the last cmd 41.
+    selected: i32,
     jaian: Option<(i32, i32)>,
     died: Instant,
     /// Jaian's next move.
@@ -189,13 +193,14 @@ impl Fake {
 
     fn hero(&self, user: &str) -> Hero {
         let n = self.heroes.borrow().len() as i32;
-        let num = |s: &str| s.get(..2).and_then(|v| v.parse::<i32>().ok()).filter(|t| (0..33).contains(t));
+        let num = |s: &str| s.get(..2).and_then(|v| v.parse::<i32>().ok()).filter(|t| (0..34).contains(t));
         let rest = user.strip_prefix('t').unwrap_or("");
         let task = num(rest).unwrap_or(0);
         let end = rest.get(2..).and_then(|r| r.strip_prefix('x')).and_then(num).unwrap_or(33);
         let farm = user.starts_with('t') && user.ends_with(['f', 'b', 'p']);
         let level = if farm { 16 } else { START_LEVEL[task as usize] };
-        let class = if task > 9 { task % 6 + 1 } else { 0 };
+        // Past the quests: a Phi tiêu, who has the plan that changes skills on the way.
+        let class = if task == 33 { 2 } else if task > 9 { task % 6 + 1 } else { 0 };
         let mut h = Hero {
             id: 1000 + n,
             name: format!("nv{}", user),
@@ -212,7 +217,8 @@ impl Fake {
             skills: vec![self.d.skill_tpls[0].skills[0] as i32],
             xu: if user.ends_with('b') { 100_000 } else if user.ends_with('p') { 6000 } else { 0 },
             yen: 1_000_000,
-            luong: 500,
+            // `r` = rich enough for the reindeer.
+            luong: if user.ends_with('r') { 1500 } else { 500 },
             hp: HP,
             map: 22,
             zone: 0,
@@ -220,6 +226,7 @@ impl Fake {
             mail: false,
             kicked: false,
             locked: false,
+            checked: false,
             upgrades: 0,
             deaths: 0,
             kills: 0,
@@ -235,6 +242,10 @@ impl Fake {
         if class > 0 {
             let t = self.d.classes[class as usize].tpls[0] as usize;
             h.skills.push(self.d.skill_tpls[t].skills[1] as i32);
+            for i in [4usize, 8, 5, 3].into_iter().filter(|_| task > 30 && class == 2) {
+                let t = self.d.classes[class as usize].tpls[i] as usize;
+                h.skills.push(self.d.skill_tpls[t].skills[1] as i32);
+            }
             h.body[1] = Some(Thing { tpl: WEAPON[class as usize], up: 0, qty: 1 });
         }
         h
@@ -323,7 +334,12 @@ fn mobs_of(map: i32) -> &'static [i32] {
         14 => &[41, 42],
         15 => &[43, 44],
         16 => &[47],
-        68 => &[48],
+        68 => &[48, 49],
+        41 => &[51, 52],
+        42 => &[53, 55],
+        62 => &[56, 57],
+        44 => &[58, 59],
+        24 => &[62, 65],
         0 | 56 | 73 => &[],
         _ => &[8],
     }
@@ -359,8 +375,8 @@ fn npcs_of(map: i32) -> Vec<i32> {
 
 fn stock(shop: i32) -> Vec<i32> {
     match shop {
-        7 => vec![13, 18, 14, 19, 15, 20],
-        14 => vec![248, 215, 229],
+        7 => vec![13, 18, 14, 19, 15, 20, 16, 21],
+        14 => vec![248, 215, 229, 742],
         32 => vec![351, 352],
         19 => vec![174],
         28 => vec![124],
@@ -771,6 +787,7 @@ impl Conn {
                 Some(Need::Bats) if tpl == 41 => 238,
                 // Farming for task 12, else yên and now and then something to wear.
                 _ if self.h.map == 39 => [1, 174, 124, 1][self.h.kills as usize % 4],
+                _ if self.h.task == 33 && self.h.kills % 4 == 1 => 5,
                 _ if self.h.kills % 3 == 0 => self.gear(),
                 _ => self.f.d.items.iter().position(|i| i.typ == 19).unwrap() as i32,
             };
@@ -790,7 +807,8 @@ impl Conn {
             })
             .await;
             // Levels keep pace with the quest: what the next task starts at.
-            let cap = START_LEVEL.get(self.h.task as usize + 1).copied().unwrap_or(49).max(10) + 1;
+            let next = if self.h.task < 33 { START_LEVEL[self.h.task as usize + 1] } else { 65 };
+            let cap = next.max(10) + 1;
             if !self.h.locked && self.h.level < cap {
                 let gain = (self.f.d.exp_sum(self.h.level) - self.f.d.exp_sum(self.h.level - 1)) / 2 + 1;
                 self.h.exp += gain;
@@ -941,6 +959,7 @@ impl Conn {
     async fn buy(&mut self, shop: i32, idx: usize, qty: i32) {
         let tpl = if shop == 9 { [23, 24, 25, 26, 27][idx.min(4)] } else { stock(shop)[idx] };
         match shop {
+            14 if tpl == 742 => self.h.luong -= 1000,
             14 => self.h.luong -= 10 * qty,
             19 | 28 | 29 => self.h.xu -= 5000 * qty,
             _ => self.h.yen -= 100 * qty,
@@ -1334,6 +1353,19 @@ impl Conn {
                 self.say("Quà đã được gửi vào thư").await;
             }
             (-40, _) => self.mail(b(0)).await,
+            (-46, _) => {
+                let done = &mut self.h.checked;
+                *done |= b(0) == 3;
+                let state = 1 + *done as i32;
+                self.send(|o| {
+                    match b(0) {
+                        0 => o.begin(-46).byte(0).byte(1).int(1).utf("Hàng ngày").byte(1).int(11).utf("Điểm danh").int(4).bool(true),
+                        1 => o.begin(-46).byte(1).int(11).utf("Điểm danh").int(4).byte(1).byte(5).byte(0).int(1).int(0).byte(state),
+                        _ => o.begin(-46).byte(3),
+                    };
+                })
+                .await;
+            }
             (42, _) => {
                 let price = match self.h.bag.get(b(1) as usize).copied().flatten() {
                     // Junk: the bot sells it instead of wearing it.
@@ -1407,7 +1439,15 @@ impl Conn {
                 })
                 .await;
             }
-            (60, _) => self.attacked(p).await,
+            (41, _) => self.selected = b(1),
+            (60, _) => {
+                let (id, sk) = (self.h.id, self.selected);
+                self.send(|o| {
+                    o.begin(60).int(id).byte(sk).byte(0);
+                })
+                .await;
+                self.attacked(p).await
+            }
             (61, _) => {
                 self.foe_hp -= 60;
                 let (hp, pos) = (self.foe_hp, self.pos);
@@ -1477,6 +1517,7 @@ async fn session(f: Rc<Fake>, mut s: TcpStream) -> Option<()> {
         opened: -1,
         stale: false,
         foe_hp: 0,
+        selected: 0,
         jaian: None,
         died: Instant::now(),
         stride: Instant::now(),

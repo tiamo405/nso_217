@@ -19,7 +19,7 @@ use std::time::Duration;
 use tokio::task::{AbortHandle, JoinHandle};
 
 use crate::auto::{Client, Shared};
-use crate::config::{self, Account, Opts};
+use crate::config::{self, Account, Opts, Pump};
 use crate::hub::{self, Phase, Stat};
 use crate::proxy::{self, Proxy};
 use crate::{data, logx, net, tilemap};
@@ -38,6 +38,14 @@ pub struct RunCfg {
     pub buy: bool,
     pub upgrade: bool,
     pub token: bool,
+    pub hat: bool,
+    pub reindeer: bool,
+    pub checkin: bool,
+    pub hp_on: bool,
+    pub hp: Pump,
+    pub mp_on: bool,
+    pub mp: Pump,
+    pub pot_stock: i32,
     pub use_proxy: bool,
     pub proxy_use_local: bool,
     pub watchdog_secs: u64,
@@ -62,6 +70,14 @@ impl RunCfg {
             buy: o.buy,
             upgrade: o.upgrade,
             token: o.token,
+            hat: o.hat,
+            reindeer: o.reindeer,
+            checkin: o.checkin,
+            hp_on: o.auto_hp.is_some(),
+            hp: o.auto_hp.unwrap_or(Pump { pct: 50, item: config::HP_POTIONS[0] }),
+            mp_on: o.auto_mp.is_some(),
+            mp: o.auto_mp.unwrap_or(Pump { pct: 30, item: config::MP_POTIONS[0] }),
+            pot_stock: o.pot_stock,
             use_proxy: o.use_proxy,
             proxy_use_local: o.proxy_use_local,
             watchdog_secs: o.watchdog_secs,
@@ -75,7 +91,7 @@ impl RunCfg {
 
     pub fn encode(&self) -> String {
         format!(
-            "workers={}\nstagger_ms={}\nphai={}\nlegs={}\ngift={}\nsell={}\nbuy={}\nupgrade={}\ntoken={}\nuse_proxy={}\nproxy_use_local={}\nwatchdog_secs={}\nsched_enabled={}\nsched_start={}\nsched_hours={}\nsched_last={}\ndesired={}\n",
+            "workers={}\nstagger_ms={}\nphai={}\nlegs={}\ngift={}\nsell={}\nbuy={}\nupgrade={}\ntoken={}\nhat={}\nreindeer={}\ncheckin={}\nhp_on={}\nhp_item={}\nhp_pct={}\nmp_on={}\nmp_item={}\nmp_pct={}\npot_stock={}\nuse_proxy={}\nproxy_use_local={}\nwatchdog_secs={}\nsched_enabled={}\nsched_start={}\nsched_hours={}\nsched_last={}\ndesired={}\n",
             self.workers,
             self.stagger_ms,
             self.phai,
@@ -85,6 +101,16 @@ impl RunCfg {
             self.buy,
             self.upgrade,
             self.token,
+            self.hat,
+            self.reindeer,
+            self.checkin,
+            self.hp_on,
+            self.hp.item,
+            self.hp.pct,
+            self.mp_on,
+            self.mp.item,
+            self.mp.pct,
+            self.pot_stock,
             self.use_proxy,
             self.proxy_use_local,
             self.watchdog_secs,
@@ -114,6 +140,20 @@ impl RunCfg {
                 "buy" => self.buy = b(v),
                 "upgrade" => self.upgrade = b(v),
                 "token" => self.token = b(v),
+                "hat" => self.hat = b(v),
+                "reindeer" => self.reindeer = b(v),
+                "checkin" => self.checkin = b(v),
+                "hp_on" => self.hp_on = b(v),
+                "mp_on" => self.mp_on = b(v),
+                "hp_item" | "mp_item" => {
+                    let (p, ids) = if k == "hp_item" { (&mut self.hp, config::HP_POTIONS) } else { (&mut self.mp, config::MP_POTIONS) };
+                    p.item = v.parse().ok().filter(|n| ids.contains(n)).ok_or("Loại bình không hợp lệ")?;
+                }
+                "hp_pct" | "mp_pct" => {
+                    let p = if k == "hp_pct" { &mut self.hp } else { &mut self.mp };
+                    p.pct = v.parse().ok().filter(|n| (1..=99).contains(n)).ok_or("Ngưỡng bơm phải từ 1 đến 99 %")?;
+                }
+                "pot_stock" => self.pot_stock = v.parse().ok().filter(|n| (10..=500).contains(n)).ok_or("Số bình mua tới phải từ 10 đến 500")?,
                 "use_proxy" => self.use_proxy = b(v),
                 "proxy_use_local" => self.proxy_use_local = b(v),
                 "watchdog_secs" => self.watchdog_secs = num("Watchdog")?.min(86_400),
@@ -367,6 +407,12 @@ impl Ctl {
         opts.buy = self.cfg.buy;
         opts.upgrade = self.cfg.upgrade;
         opts.token = self.cfg.token;
+        opts.hat = self.cfg.hat;
+        opts.reindeer = self.cfg.reindeer;
+        opts.checkin = self.cfg.checkin;
+        opts.auto_hp = self.cfg.hp_on.then_some(self.cfg.hp);
+        opts.auto_mp = self.cfg.mp_on.then_some(self.cfg.mp);
+        opts.pot_stock = self.cfg.pot_stock;
         // Unreadable = nothing is sold from the list, as in Java.
         let del_ids = std::fs::read_to_string(opts.root.join("delllllllllll.txt"))
             .map_err(|e| e.to_string())
@@ -722,7 +768,7 @@ fn enqueue(h: &Handle, only: Option<Vec<usize>>, kind: &str) -> Result<String, S
             c.run_kind = kind.to_string();
         }
         let msg = format!(
-            "{}: {} tài khoản vào hàng chờ, {} luồng, giãn {} ms, chặng chung={}, phái chung={}, giftcode={}, bán đồ={}, mua đồ={}, nâng cấp={}. {}",
+            "{}: {} tài khoản vào hàng chờ, {} luồng, giãn {} ms, chặng chung={}, phái chung={}, giftcode={}, bán đồ={}, mua đồ={}, nâng cấp={}, mũ Noel={}, tuần lộc={}, điểm danh={}, bơm HP={}, bơm MP={}. {}",
             kind,
             added,
             c.lanes.iter().filter(|l| l.alive).count(),
@@ -733,6 +779,11 @@ fn enqueue(h: &Handle, only: Option<Vec<usize>>, kind: &str) -> Result<String, S
             c.cfg.sell,
             c.cfg.buy,
             c.cfg.upgrade,
+            c.cfg.hat,
+            c.cfg.reindeer,
+            c.cfg.checkin,
+            pump(c.cfg.hp_on, c.cfg.hp),
+            pump(c.cfg.mp_on, c.cfg.mp),
             c.proxy_note
         );
         c.say(msg.clone());
@@ -740,6 +791,10 @@ fn enqueue(h: &Handle, only: Option<Vec<usize>>, kind: &str) -> Result<String, S
     } else {
         Ok("Không có tài khoản nào cần chạy (tất cả đã xong hoặc đang chạy)".to_string())
     }
+}
+
+fn pump(on: bool, p: Pump) -> String {
+    if on { format!("<{}% bình {}", p.pct, p.item) } else { "mặc định".into() }
 }
 
 /// One worker: its accounts one after the other.
@@ -874,6 +929,8 @@ mod tests {
         c.phai = 4;
         c.legs = 3;
         c.token = false;
+        (c.hat, c.reindeer, c.checkin, c.hp_on) = (false, true, true, true);
+        (c.hp, c.mp.pct, c.pot_stock) = (Pump { pct: 40, item: 16 }, 25, 80);
         c.sell = false;
         c.upgrade = false;
         let text = c.encode();
@@ -885,6 +942,7 @@ mod tests {
         assert!(d.apply([("workers", "-1")].into_iter()).is_err());
         assert!(d.apply([("phai", "9")].into_iter()).is_err());
         assert!(d.apply([("legs", "")].into_iter()).is_err());
+        assert!(d.apply([("hp_item", "20")].into_iter()).is_err() && d.apply([("mp_pct", "100")].into_iter()).is_err());
         assert!(d.apply([("unknown", "x")].into_iter()).is_ok());
         assert_eq!(c, d);
     }

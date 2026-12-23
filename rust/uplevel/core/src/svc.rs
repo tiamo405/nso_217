@@ -204,6 +204,16 @@ pub fn mail(o: &mut Out, action: i32, mail_id: i32) {
     o.end();
 }
 
+/// Activity panel (cmd -46), not in this Java client: `hoatdong.py`, as `rust/nvhn` sends it.
+/// 0 = tabs, 1 = one tab, 3 = claim (activity, day).
+pub fn activity(o: &mut Out, action: i32, args: &[i32]) {
+    o.begin(-46).byte(action);
+    for a in args {
+        o.int(*a);
+    }
+    o.end();
+}
+
 /// `requestItemInfo(typeUI, indexUI)` (201).
 pub fn request_item_info(o: &mut Out, typ: i32, idx: i32) {
     o.begin(42).byte(typ).byte(idx).end();

@@ -54,6 +54,8 @@ pub struct CharStat {
     /// Why the character was left.
     pub note: String,
     pub updated: i64,
+    /// Game day the check-in was last found done; 0 = never.
+    pub checkin_day: i64,
 }
 
 pub struct AcctStat {
@@ -171,22 +173,27 @@ pub fn game_day_of(epoch_secs: i64) -> i64 {
     (epoch_secs + 7 * 3600).div_euclid(86_400)
 }
 
+pub fn game_day() -> i64 {
+    game_day_of(epoch())
+}
+
 fn clean(s: &str) -> String {
     s.replace(['\t', '\r', '\n'], " ")
 }
 
 pub fn encode_chars(chars: &[CharStat]) -> String {
-    let mut out = String::from("# name\tlevel\tphai\ttask\tdone\tupdated\tnote\n");
+    let mut out = String::from("# name\tlevel\tphai\ttask\tdone\tupdated\tnote\tcheckin_day\n");
     for c in chars {
         out.push_str(&format!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             clean(&c.name),
             c.level,
             clean(&c.phai),
             c.task,
             u8::from(c.done),
             c.updated,
-            clean(&c.note)
+            clean(&c.note),
+            c.checkin_day
         ));
     }
     out
@@ -207,6 +214,7 @@ pub fn decode_chars(content: &str) -> Vec<CharStat> {
             done: f[4] == "1",
             updated: f[5].parse().unwrap_or(0),
             note: f[6].to_string(),
+            checkin_day: f.get(7).and_then(|v| v.parse().ok()).unwrap_or(0),
         });
     }
     out

@@ -271,7 +271,7 @@ impl Gift {
         }
         if !self.pet {
             self.pet = true;
-            if let Some(slot) = PETS.iter().find_map(|p| c.g.bag_find(*p)) {
+            if let Some(slot) = PETS.iter().find_map(|p| c.g.bag_find(*p)).filter(|_| c.g.body_find(742).is_none()) {
                 let ok = c.use_slot(slot, 10_000).await?;
                 lg!(c.log, "UPLEVEL GIFT use pet {}", if ok { "xong" } else { "timeout, bỏ qua" });
                 return Ok(true);

@@ -143,7 +143,7 @@ impl Bot {
             return Ok(false);
         }
         let reserve = self.t12.luong_reserve(c);
-        if self.up.mushroom(c, reserve).await? || self.up.hat(c).await? || self.up.food(c).await? {
+        if self.up.mushroom(c, reserve).await? || self.up.hat(c).await? || self.up.reindeer(c).await? || self.up.food(c).await? {
             return Ok(true);
         }
         if c.g.class_id != 0 && (self.up.books(c).await? || self.class_weapon(c).await?) {

@@ -8,6 +8,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::auto::{Client, Res};
+use crate::config::Pump;
 use crate::data::{GameData, ItemT};
 use crate::game::Game;
 use crate::quest::school_map;
@@ -20,7 +21,7 @@ const GOOSHO: i32 = 30;
 const GOOSHO_MAP: i32 = 72;
 /// Never sold by the clean-up: bags, pet, quest items of the gift box.
 const KEEP: [i32; 7] = [215, 229, 829, 742, 383, 242, 523];
-/// Yên left alone when buying potions.
+/// Yên left alone when buying potions, unless `Client::reserve_yen` says otherwise.
 pub const RESERVE_YEN: i32 = 5000;
 
 const WEAPON: [i32; 7] = [-1, 98, 118, 103, 113, 108, 123];
@@ -48,8 +49,8 @@ pub fn potion_price(level: i32) -> i32 {
 }
 
 /// How many potions to buy: `want`, 50 a time at most, the reserve untouched.
-pub fn affordable(yen: i32, price: i32, want: i32) -> i32 {
-    want.min(50).min((yen - RESERVE_YEN).max(0) / price.max(1)).max(0)
+pub fn affordable(yen: i32, reserve: i32, price: i32, want: i32) -> i32 {
+    want.min(50).min((yen - reserve).max(0) / price.max(1)).max(0)
 }
 
 /// Class a weapon of the gear table belongs to (five tiers each), or 0.
@@ -124,8 +125,10 @@ fn skill_for_book(g: &Game, name: &str) -> Option<u16> {
 pub struct Upkeep {
     mushroom_fails: u32,
     mushroom_retry: u64,
-    hat_done: bool,
-    hat_tries: u32,
+    /// Noel hat, reindeer: when to look again, uses so far.
+    wear_at: [u64; 2],
+    wear_tries: [u32; 2],
+    pump_at: u64,
     food_level: i32,
     food_box: bool,
     food_bought: u64,
@@ -213,8 +216,9 @@ impl Client {
         let lv = food_level(self.g.level);
         let high = self.g.level >= 30;
         self.food_level = lv;
-        self.hp_pct = Some(if high { 50 } else { lv });
-        self.mp_pct = Some(if high { 20 } else { lv });
+        let own = |p: Option<Pump>| p.filter(|_| high).map(|p| p.pct);
+        self.hp_pct = own(self.sh.opts.auto_hp).or(Some(if high { 50 } else { lv }));
+        self.mp_pct = own(self.sh.opts.auto_mp).or(Some(if high { 20 } else { lv }));
     }
 
     /// Buy potions at NPC 3 (shop 7) of this map: the offer with the highest `rank`, up to
@@ -235,9 +239,9 @@ impl Client {
             return Ok(None);
         };
         let price = potion_price(d.item(tpl).unwrap().level as i32);
-        let n = affordable(self.g.yen, price, want);
+        let n = affordable(self.g.yen, self.reserve_yen, price, want);
         if n < 1 {
-            lg!(self.log, "HPPOT không đủ yên (yên={} dự trữ={} giá={})", self.g.yen, RESERVE_YEN, price);
+            lg!(self.log, "HPPOT không đủ yên (yên={} dự trữ={} giá={})", self.g.yen, self.reserve_yen, price);
             return Ok(None);
         }
         let before = self.g.bag_qty(tpl as i32);
@@ -255,6 +259,8 @@ impl Upkeep {
     pub async fn round(&mut self, c: &mut Client) -> Res<bool> {
         Ok(self.mushroom(c, 0).await?
             || self.hat(c).await?
+            || self.reindeer(c).await?
+            || self.pump(c).await?
             || self.food(c).await?
             || self.books(c).await?
             || self.clean_bag(c).await?
@@ -268,7 +274,12 @@ impl Upkeep {
             let lv30 = |i: usize| c.g.bag_tpl(i).filter(|(_, t)| t.typ == typ && t.level == 30).map(|(i, _)| i.qty.max(1));
             (0..c.g.bag.len()).filter_map(lv30).sum()
         };
-        let (hp, mp) = (count(c, 16), count(c, 17));
+        let (mut hp, mut mp) = (count(c, 16), count(c, 17));
+        // Past task 23 the operator's own settings replace this stock (`pump`).
+        if c.g.ctask_id > 23 {
+            hp = if c.sh.opts.auto_hp.is_some() { 50 } else { hp };
+            mp = if c.sh.opts.auto_mp.is_some() { 25 } else { mp };
+        }
         if (hp >= 50 && mp >= 25) || !c.sh.opts.buy {
             return Ok(true);
         }
@@ -278,7 +289,7 @@ impl Upkeep {
         if self.potion_fails >= 3 {
             self.potion_fails = 0;
         }
-        if affordable(c.g.yen, 500, 10) < 10 {
+        if affordable(c.g.yen, c.reserve_yen, 500, 10) < 10 {
             lg!(c.log, "HPPOT không đủ yên mua bình lv30 (yên={}), kho HP={} MP={} -> đánh luôn, 600s sau xem lại", c.g.yen, hp, mp);
             self.potion_fails = 3;
             self.potion_retry = c.now() + 600_000;
@@ -367,22 +378,48 @@ impl Upkeep {
         Ok(true)
     }
 
-    /// Noel hat (item 351/352 by gender): bag, chest, else Goosho's fashion shop.
+    /// Noel hat (item 351/352 by gender) from Goosho's fashion shop.
     pub async fn hat(&mut self, c: &mut Client) -> Res<bool> {
-        if self.hat_done {
+        let male = c.g.d().item(351).map(|t| t.gender) == Some(c.g.gender);
+        let buy = c.sh.opts.hat;
+        self.wear(c, 0, "NOEL", if male { 351 } else { 352 }, 32, 0, buy).await
+    }
+
+    /// Tuần lộc (742, one month) from Goosho's shop 14.
+    pub async fn reindeer(&mut self, c: &mut Client) -> Res<bool> {
+        let buy = c.sh.opts.reindeer;
+        self.wear(c, 1, "TUAN LOC", 742, 14, 1000, buy).await
+    }
+
+    /// Worn, else from the bag or the chest, else bought when `buy` and `luong` allow. Only above
+    /// level 20: these must not eat what a beginner has.
+    #[allow(clippy::too_many_arguments)]
+    async fn wear(&mut self, c: &mut Client, k: usize, tag: &str, id: i32, shop: i32, luong: i32, buy: bool) -> Res<bool> {
+        if c.g.level <= 20 || c.now() < self.wear_at[k] {
             return Ok(false);
         }
-        let male = c.g.d().item(351).map(|t| t.gender) == Some(c.g.gender);
-        let id = if male { 351 } else { 352 };
-        if c.g.body_find(id).is_some() || self.hat_tries >= 3 {
-            lg!(c.log, "NOEL {} id={}", if self.hat_tries < 3 { "đang đeo" } else { "dùng không được, bỏ qua" }, id);
-            self.hat_done = true;
+        if c.g.body_find(id).is_some() {
+            if self.wear_at[k] == 0 {
+                lg!(c.log, "{} đang đeo id={}", tag, id);
+            }
+            // It may run out while we play.
+            self.wear_at[k] = c.now() + 3_600_000;
+            return Ok(false);
+        }
+        // Whatever goes wrong below: not again in this run.
+        let give_up = u64::MAX;
+        if self.wear_tries[k] >= 3 {
+            lg!(c.log, "{} dùng không được, bỏ qua id={}", tag, id);
+            self.wear_at[k] = give_up;
             return Ok(false);
         }
         let mut slot = c.take_from_box(id).await?;
         if slot.is_none() {
-            if !c.sh.opts.buy {
-                self.hat_done = true;
+            if !buy || !c.sh.opts.buy || c.g.luong < luong {
+                if buy && c.sh.opts.buy {
+                    lg!(c.log, "{} thiếu lượng mua id={} luong={} cần={}", tag, id, c.g.luong, luong);
+                }
+                self.wear_at[k] = give_up;
                 return Ok(false);
             }
             if c.g.map_id != GOOSHO_MAP {
@@ -391,10 +428,10 @@ impl Upkeep {
                 }
                 return Ok(!c.hold_map);
             }
-            c.open_shop(GOOSHO, 0, 32).await?;
+            c.open_shop(GOOSHO, 0, shop).await?;
             if let Some(idx) = c.offer(id) {
-                lg!(c.log, "NOEL mua id={} shopIndex={}", id, idx);
-                svc::buy_item(&mut c.out, 32, idx, 1);
+                lg!(c.log, "{} mua id={} shopIndex={} luong={}", tag, id, idx, c.g.luong);
+                svc::buy_item(&mut c.out, shop, idx, 1);
                 slot = c.wait_bag(id, 5000).await?;
                 if slot.is_none() {
                     slot = c.take_from_box(id).await?;
@@ -402,13 +439,32 @@ impl Upkeep {
             }
         }
         let Some(slot) = slot else {
-            lg!(c.log, "NOEL không có / không mua được id={}, bỏ qua", id);
-            self.hat_done = true;
+            lg!(c.log, "{} không có / không mua được id={}, bỏ qua", tag, id);
+            self.wear_at[k] = give_up;
             return Ok(false);
         };
-        self.hat_tries += 1;
-        self.hat_done = c.use_slot(slot, 8000).await?;
-        lg!(c.log, "NOEL dùng id={} {}", id, if self.hat_done { "xong" } else { "chưa thấy phản hồi" });
+        self.wear_tries[k] += 1;
+        let ok = c.use_slot(slot, 8000).await?;
+        lg!(c.log, "{} dùng id={} {}", tag, id, if ok { "xong" } else { "chưa thấy phản hồi" });
+        if ok {
+            self.wear_at[k] = c.now() + 3_600_000;
+        }
+        Ok(true)
+    }
+
+    /// The operator's own potions: when fewer than 10 are left and Kiriko stands on this map (a
+    /// school or a village), buy up to `pot_stock`. Never travels for them.
+    async fn pump(&mut self, c: &mut Client) -> Res<bool> {
+        let o = c.sh.clone();
+        let want = [o.opts.auto_hp, o.opts.auto_mp].into_iter().flatten().filter_map(|p| p.usable(c.g.level)).find(|id| c.g.bag_qty(*id) < 10);
+        let Some(id) = want else { return Ok(false) };
+        if !o.opts.buy || c.now() < self.pump_at || c.g.npc_nearest(3).is_none() {
+            return Ok(false);
+        }
+        let n = o.opts.pot_stock - c.g.bag_qty(id);
+        if c.buy_potions(n, |i, _| (i as i32 == id).then_some(0)).await?.is_none() {
+            self.pump_at = c.now() + 120_000;
+        }
         Ok(true)
     }
 
@@ -636,9 +692,9 @@ mod tests {
     #[test]
     fn numbers() {
         assert_eq!([1, 9, 10, 29, 34, 77].map(food_level), [1, 1, 10, 20, 30, 50]);
-        assert_eq!(affordable(5000, 100, 20), 0);
-        assert_eq!(affordable(5950, 100, 20), 9);
-        assert_eq!(affordable(1_000_000, 500, 200), 50);
+        assert_eq!(affordable(5000, RESERVE_YEN, 100, 20), 0);
+        assert_eq!(affordable(5950, RESERVE_YEN, 100, 20), 9);
+        assert_eq!(affordable(1_000_000, RESERVE_YEN, 500, 200), 50);
         assert_eq!([94, 98, 99, 119, 123, 124].map(weapon_class), [1, 1, 3, 6, 6, 0]);
     }
 

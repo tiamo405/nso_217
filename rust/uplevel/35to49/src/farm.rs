@@ -147,8 +147,13 @@ impl Hop {
         (now - self.progress.1 > self.stall).then(|| format!("tiến độ {} đứng yên {}s", count, (now - self.progress.1) / 1000))
     }
 
+    /// Not on the hunting ground: standing still there starts counting when we are back.
+    pub fn away(&mut self, c: &Client) {
+        self.progress.1 = c.now();
+    }
+
     /// True = this step went into changing zone.
-    async fn tick(&mut self, c: &mut Client, tag: &str, count: i32) -> Res<bool> {
+    pub async fn tick(&mut self, c: &mut Client, tag: &str, count: i32) -> Res<bool> {
         let Some(why) = self.reason(c, count) else { return Ok(false) };
         let now = c.now();
         if now - self.last < self.cooldown {
@@ -207,7 +212,7 @@ impl Farm {
         }
         let first = items.first().copied();
         if c.g.map_id != map {
-            self.hop.progress.1 = c.now();
+            self.hop.away(c);
             return c.grind(map, mob, first.unwrap_or(-1)).await;
         }
         if m.count != self.count {

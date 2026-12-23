@@ -260,7 +260,7 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
     let next = runner::next_scheduled(g, now).map(|t| t.to_string()).unwrap_or_else(|| "null".into());
     let _ = write!(
         o,
-        "\"cfg\":{{\"workers\":{},\"stagger_ms\":{},\"phai\":{},\"legs\":{},\"gift\":{},\"sell\":{},\"buy\":{},\"upgrade\":{},\"token\":{},\"use_proxy\":{},\"proxy_use_local\":{},\"watchdog_secs\":{},\"sched_enabled\":{},\"sched_start\":{},\"sched_hours\":{},\"sched_last\":{},\"next_run\":{},\"desired\":{}}},",
+        "\"cfg\":{{\"workers\":{},\"stagger_ms\":{},\"phai\":{},\"legs\":{},\"gift\":{},\"sell\":{},\"buy\":{},\"upgrade\":{},\"token\":{},\"hat\":{},\"reindeer\":{},\"checkin\":{},\"hp_on\":{},\"hp_item\":{},\"hp_pct\":{},\"mp_on\":{},\"mp_item\":{},\"mp_pct\":{},\"pot_stock\":{},\"use_proxy\":{},\"proxy_use_local\":{},\"watchdog_secs\":{},\"sched_enabled\":{},\"sched_start\":{},\"sched_hours\":{},\"sched_last\":{},\"next_run\":{},\"desired\":{}}},",
         g.workers,
         g.stagger_ms,
         g.phai,
@@ -270,6 +270,16 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
         g.buy,
         g.upgrade,
         g.token,
+        g.hat,
+        g.reindeer,
+        g.checkin,
+        g.hp_on,
+        g.hp.item,
+        g.hp.pct,
+        g.mp_on,
+        g.mp.item,
+        g.mp.pct,
+        g.pot_stock,
         g.use_proxy,
         g.proxy_use_local,
         g.watchdog_secs,
@@ -363,7 +373,7 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
         for (k, ch) in s.chars.iter().enumerate() {
             let _ = write!(
                 o,
-                "{}{{\"n\":{},\"lv\":{},\"ph\":{},\"task\":{},\"dn\":{},\"note\":{},\"up\":{}}}",
+                "{}{{\"n\":{},\"lv\":{},\"ph\":{},\"task\":{},\"dn\":{},\"note\":{},\"up\":{},\"ck\":{}}}",
                 if k > 0 { "," } else { "" },
                 js(&ch.name),
                 ch.level,
@@ -371,7 +381,8 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
                 ch.task,
                 ch.done,
                 js(&ch.note),
-                ch.updated
+                ch.updated,
+                ch.checkin_day
             );
         }
         o.push_str("]}");

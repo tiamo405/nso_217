@@ -308,11 +308,15 @@ pub struct Game {
     pub upgrading: Option<usize>,
     /// Raw mail frames (cmd -40) for `gift.rs`.
     pub mails: Vec<Vec<u8>>,
+    /// Raw activity frames (cmd -46) for `checkin.rs`.
+    pub acts: Vec<Vec<u8>>,
     /// Texts of the last -24/-26 messages, numbered: read them with `msgs_since`.
     pub msgs: Vec<(u32, String)>,
     msg_seq: u32,
     /// Last words of an NPC (cmd 38), until someone takes them.
     pub npc_said: Option<(i32, String)>,
+    /// My attacks as the server announced them (cmd 60): skill template id → count.
+    pub hits: std::collections::BTreeMap<u8, u32>,
 }
 
 /// Which frames are parsed at all. Everything else is skipped by the codec.
@@ -327,9 +331,9 @@ pub fn wanted(cmd: i8, sub: Option<i8>) -> bool {
             )
         ),
         -29 => false,
-        -40 | -2 => true,
+        -46 | -40 | -2 => true,
         -27 | -26 | -24 | -18 | -16 | -15 | -14 | -13 | -12 | -11 | -10 | -8 | -7 | -5 | -4 | -3 | -1 => true,
-        0..=3 | 5..=11 | 13..=18 | 21 | 25 | 31 | 33 | 36 | 38 | 40 | 42 | 47..=52 | 62 | 63 | 72 | 78 | 88..=93
+        0..=3 | 5..=11 | 13..=18 | 21 | 25 | 31 | 33 | 36 | 38 | 40 | 42 | 47..=52 | 60 | 62 | 63 | 72 | 78 | 88..=93
         | 95..=98 | 102 | 122 => true,
         _ => false,
     }
@@ -422,9 +426,11 @@ impl Game {
             upgrade_res: 0,
             upgrading: None,
             mails: Vec::new(),
+            acts: Vec::new(),
             msgs: Vec::new(),
             msg_seq: 0,
             npc_said: None,
+            hits: Default::default(),
         }
     }
 
@@ -747,6 +753,10 @@ impl Game {
     /// handler stops where it failed and the client carries on.
     pub fn handle(&mut self, cmd: i8, p: &[u8], out: &mut Out, ps: &mut Persist) {
         match cmd {
+            -46 if self.acts.len() < 16 => {
+                self.acts.push(p.to_vec());
+                self.sig |= SIG_ANY;
+            }
             -40 if self.mails.len() < 16 => {
                 self.mails.push(p.to_vec());
                 self.sig |= SIG_ANY;
@@ -1736,6 +1746,12 @@ impl Game {
                 self.x = r.i16()? as i32;
                 self.y = r.i16()? as i32;
                 self.pos_set = true;
+            }
+            60 => {
+                // Controller.java 1844: who attacks, with which skill.
+                if r.i32()? == self.char_id {
+                    *self.hits.entry(r.i8()? as u8).or_default() += 1;
+                }
             }
             62 => {
                 let id = r.i32()?;

@@ -1,4 +1,4 @@
-# Uplevel bằng Rust: 1 → 35 → 49
+# Uplevel bằng Rust: 1 → 35 → 49 → 6x
 
 Làm nhiệm vụ chính và lên level cho nhiều tài khoản trong **một tiến trình, một luồng hệ điều hành, một web**.
 Đường đi chia thành chặng; mỗi tài khoản chạy những chặng được tích, chặng này xong thì sang ngay chặng sau.
@@ -7,12 +7,14 @@ Làm nhiệm vụ chính và lên level cho nhiều tài khoản trong **một t
 |---|---|---|---|
 | `1to35` | 0 → 23 | `uplevel1to35/` | [1to35/PLAN.md](1to35/PLAN.md) |
 | `35to49` | 24 → 32 | `uplevel35to49/` | [35to49/PLAN.md](35to49/PLAN.md) |
+| `49to6x` | sau 32, chỉ đánh quái lên level | `uplevel49to6x/` | [49to6x/PLAN.md](49to6x/PLAN.md) |
 
 ```text
 rust/uplevel/
 ├── core/      phần chung (mạng, map, đánh, đồ, web, log…)
 ├── 1to35/     chặng 1 → 35 (thư viện)
 ├── 35to49/    chặng 35 → 49 (thư viện)
+├── 49to6x/    chặng 49 → 6x (thư viện)
 ├── app/       chương trình nso-uplevel: nối các chặng, trang web, server kịch bản
 ├── scripts/   build, chạy, dừng, xem trạng thái
 └── run/uplevel/  log và trạng thái (không commit)
@@ -32,19 +34,22 @@ Trên web: **Cấu hình** → tích chặng chung, chọn phái, số luồng, 
 
 ## Chọn chặng
 
-- **Chung**: ô tích trong phần Cấu hình (hoặc `--legs 1to35,35to49`). Mặc định chỉ `1 → 35`.
+- **Chung**: ô tích trong phần Cấu hình (hoặc `--legs 1to35,35to49,49to6x`). Mặc định chỉ `1 → 35`.
 - **Riêng từng tài khoản**: tích ngay ở cột **Chặng**. Chọn nhiều dòng thì đổi một lượt bằng nút **Áp dụng**; **Theo chung**
   bỏ lựa chọn riêng. Lưu ở `run/uplevel/legs.txt`.
 - Đổi lúc đang chạy có tác dụng ngay: tích thêm `35 → 49` thì nhân vật làm tiếp luôn, không đăng nhập lại.
 - Tài khoản đã xong `1 → 35` mà tích thêm `35 → 49` thì trở lại "chưa chạy"; bấm **Chạy tiếp**.
 - Chỉ tích `35 → 49`: nhân vật chưa tới nhiệm vụ 18 bị bỏ qua (như bản Java), từ 18 trở lên thì làm tiếp tới 32.
+- `49 → 6x` **không có điểm dừng**: tài khoản có tích chặng này giữ luồng của nó mãi, tài khoản xếp sau trong cùng luồng không
+  tới lượt, nhân vật thứ hai cũng vậy. Đặt số luồng bằng số tài khoản, hoặc bỏ tích khi đủ level. Chỉ tích riêng chặng này thì
+  nhân vật chưa xong nhiệm vụ 32 bị để lại.
 - Nhiệm vụ 30 cần 10 NVHN và 1 Tà Thú. Hết lượt trong ngày thì nhân vật để lại, tài khoản hiện "Đã dừng" chứ không phải
   "Xong"; hôm sau bấm **Chạy tiếp**.
 
 Không cần web:
 
 ```bash
-rust/uplevel/scripts/run-once.sh --legs 1to35,35to49 --phai quat --workers 10
+rust/uplevel/scripts/run-once.sh --legs 1to35,35to49,49to6x --phai quat --workers 10
 rust/uplevel/scripts/run-once.sh --only ten_tai_khoan --no-gift --no-sell   # thử một tài khoản
 ```
 
@@ -90,11 +95,30 @@ Tools; cách cài y như [rust/nvhn/README.md](../nvhn/README.md#chạy-trên-wi
 |---|---|---|
 | `--no-gift` | Giftcode `tanthu`, thư, rương quà, túi, thú | Nhiệm vụ 12 phải đi farm |
 | `--no-sell` | Mọi lần bán | Túi có thể đầy |
-| `--no-buy` | Thức ăn, bình, nấm x2 exp (10 lượng), mũ Noel, túi, đồ nhiệm vụ 12 | Dừng ở nhiệm vụ 3 (bắt buộc mua) |
+| `--no-buy` | Mọi thứ mua: thức ăn, bình, nấm x2 exp (10 lượng), mũ Noel, tuần lộc, túi, đồ nhiệm vụ 12 | Dừng ở nhiệm vụ 3 (bắt buộc mua) |
 | `--no-upgrade` | Nâng cấp đồ | Dừng ở nhiệm vụ 12 (bắt buộc nâng) |
+| `--no-hat` | Mua mũ Noel (có sẵn vẫn đội) | |
 | `--no-token` | Dùng Lệnh bài hoàn thành (663) ở nhiệm vụ 29 | Đi săn 10 Dù ma tinh anh |
 
 Nhân vật bị dừng kiểu này được bỏ qua kèm dòng `RUST DỪNG nhân vật …`.
+
+## Tuần lộc, mũ Noel, bơm HP/MP, điểm danh
+
+Cùng cách làm với `rust/nvhn`; ô tích nằm trong **Cấu hình**, áp dụng từ lần Chạy kế tiếp.
+
+| Cờ | Mặc định | Việc |
+|---|---|---|
+| `--no-hat` để tắt | bật | Mũ Noel 351/352 ở Goosho. **Chỉ từ level 21** |
+| `--reindeer` | tắt | Tuần lộc 742 ở Goosho, 1000 lượng, hạn 1 tháng. **Chỉ từ level 21**; thiếu lượng thì bỏ qua |
+| `--checkin` | tắt | Điểm danh mỗi nhân vật một lần một ngày, **mọi level**. Chạy qua nửa đêm thì điểm danh ngày mới |
+| `--auto-hp N --hp-item 15/16` | như Java: dưới 50%, bình lv30 | Uống khi HP dưới N %, dùng loại bình đã chọn |
+| `--auto-mp N --mp-item 20/21` | như Java: dưới 20%, bình lv30 | Như trên cho MP |
+| `--pot-stock N` | 50 | Bơm theo cài đặt riêng: còn dưới 10 bình thì mua bù tới N khi đang ở trường hoặc làng |
+
+Cài đặt bơm có tác dụng từ level 30; dưới level 50 luôn dùng bình lv30. Mũ và tuần lộc có sẵn trong túi hoặc rương thì
+đeo luôn dù đang tắt mua. Log: `NOEL`, `TUAN LOC`, `HPPOT`, `RUST ĐIỂM DANH`.
+
+Phi tiêu không dùng và không cộng điểm vào Hoshitama (ẩn thân).
 
 ## Log
 
@@ -113,4 +137,4 @@ NSO_SERVER=127.0.0.1:14499 rust/uplevel/target/release/nso-uplevel web --run-dir
 ```
 
 Tên tài khoản giả chọn điểm bắt đầu: `t00` từ đầu, `t12` từ nhiệm vụ 12, `t12f` là nhiệm vụ 12 theo lối farm,
-`t24` từ nhiệm vụ 24, `t30d` là nhiệm vụ 30 khi hết lượt NVHN.
+`t24` từ nhiệm vụ 24, `t33` đã xong nhiệm vụ 32, `t30d` là nhiệm vụ 30 khi hết lượt NVHN.

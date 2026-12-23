@@ -26,6 +26,11 @@ fn in_order(log: &str, lines: &[&str]) {
 
 /// Play the accounts of `csv` to the end; their logs, and whether every one of them finished.
 fn play(fk: &Rc<Fake>, name: &str, csv: &str, flags: &[&str]) -> (HashMap<String, String>, bool) {
+    play_for(fk, name, csv, flags, None)
+}
+
+/// `cut`: stop after so many game hours; the run must still be going then.
+fn play_for(fk: &Rc<Fake>, name: &str, csv: &str, flags: &[&str], cut: Option<u64>) -> (HashMap<String, String>, bool) {
     let root = root();
     let dir = std::env::temp_dir().join(format!("nso-uplevel-{}-{}", name, std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -46,7 +51,7 @@ fn play(fk: &Rc<Fake>, name: &str, csv: &str, flags: &[&str]) -> (HashMap<String
         let run: runner::Run = |c, pos, len| tokio::task::spawn_local(run_account::<crate::bot::Bot>(c, pos, len));
         let h = runner::Ctl::new(Opts::parse(&crate::APP, &args).unwrap(), run, "127.0.0.1".into(), addr.port(), addr);
         // Six hours of game time at most.
-        tokio::time::timeout(Duration::from_secs(6 * 3600), runner::run_cli(h)).await
+        tokio::time::timeout(Duration::from_secs(cut.unwrap_or(6) * 3600), runner::run_cli(h)).await
     });
     let logs: HashMap<String, String> = csv
         .lines()
@@ -54,7 +59,8 @@ fn play(fk: &Rc<Fake>, name: &str, csv: &str, flags: &[&str]) -> (HashMap<String
         .map(|l| l.split(',').next().unwrap().to_string())
         .map(|u| (u.clone(), std::fs::read_to_string(dir.join(u).join("stdout.log")).unwrap_or_default()))
         .collect();
-    if done.is_err() {
+    assert!(cut.is_none() || done.is_err(), "đã dừng sớm");
+    if done.is_err() && cut.is_none() {
         for (u, h) in fk.heroes.borrow().iter() {
             eprintln!("{} NV{} bước {:?} lv{}", u, h.task, h.step, h.level);
         }
@@ -68,7 +74,7 @@ fn play(fk: &Rc<Fake>, name: &str, csv: &str, flags: &[&str]) -> (HashMap<String
         assert!(!l.is_empty() && !l.contains("secret-pass"), "{}: mật khẩu không được xuất hiện trong log", u);
     }
     let _ = std::fs::remove_dir_all(&dir);
-    (logs, done.unwrap())
+    (logs, done.unwrap_or(false))
 }
 
 fn root() -> PathBuf {
@@ -109,7 +115,6 @@ fn the_whole_road() {
             "UPLEVEL CLASS bán đồ cũ id=194",
             "UPLEVEL GIFT buy item=229",
             "MUSHROOM dùng xong",
-            "NOEL dùng id=351 xong",
             "FOOD mua level=10 sl=2",
             "UPLEVEL TASK12 mode=shop",
             "UPLEVEL TASK12 buy id=174 shop=19",
@@ -208,6 +213,57 @@ fn both_parts_in_one_go() {
     assert!(fk.heroes.borrow()["t23"].logins <= 3, "one more login than the way out of the hidden map needs");
 }
 
+/// Hat, reindeer, check-in, own potions; and none of the bought ones below level 21.
+#[test]
+fn extras_from_the_settings() {
+    let Some(fk) = world() else { return };
+    let csv = "username,password\nt14r,secret-pass\nt33r,secret-pass\nt33,secret-pass\n";
+    let flags = ["--legs", "1to35,35to49,49to6x", "--reindeer", "--checkin", "--auto-hp", "90", "--hp-item", "16", "--auto-mp", "50", "--mp-item", "21"];
+    let (logs, _) = play_for(&fk, "extras", csv, &flags, Some(1));
+    for u in ["t14r", "t33r"] {
+        in_order(&logs[u], &["ĐIỂM DANH: ", "đã nhận xong"]);
+        assert_eq!(logs[u].matches("ĐIỂM DANH: nv").count(), 2, "{}: once a day", u);
+        assert_eq!(logs[u].matches("TUAN LOC mua id=742").count(), 1, "{}", u);
+        in_order(&logs[u], &["NOEL dùng id=351 xong"]);
+        in_order(&logs[u], &["TUAN LOC dùng id=742 xong"]);
+    }
+    assert!(logs["t33"].contains("TUAN LOC thiếu lượng") && !logs["t33"].contains("TUAN LOC mua"));
+    // Level 14 at the start: nothing bought until past 20.
+    let young = logs["t14r"].split("level=21 ").next().unwrap();
+    assert!(young.len() < logs["t14r"].len() && !young.contains("NOEL mua") && !young.contains("TUAN LOC"));
+    // Below level 50 the level-30 potion, then the chosen one.
+    in_order(&logs["t33r"], &["mua Bình HP vừa id=15", "mua Bình HP lớn id=16"]);
+    assert!(logs["t33r"].contains("mua Bình MP lớn id=21"));
+}
+
+/// All three parts: past the last quest it hunts on, map by map, and never calls itself finished.
+#[test]
+fn hunting_after_the_last_quest() {
+    let Some(fk) = world() else { return };
+    let csv = "username,password\nt32,secret-pass\nt33,secret-pass\n";
+    let (logs, _) = play_for(&fk, "farm", csv, &["--legs", "1to35,35to49,49to6x", "--workers", "2"], Some(1));
+    in_order(&logs["t32"], &["+1 267:Guốc gỗ", "PHASE 35 → 49 xong, sang chặng 49 → 6x", "FARM6X level=49 ctaskId=33 map farm=68"]);
+    in_order(
+        &logs["t33"],
+        &[
+            // Phi tiêu: skill 14 (level 30) until 53, then 18.
+            "skillId=14",
+            "FARM6X level=49 ctaskId=33 map farm=68",
+            "map farm=41",
+            "skillId=18",
+            "map farm=42",
+            "map farm=62",
+            "map farm=44",
+            "map farm=24",
+        ],
+    );
+    let log = &logs["t33"];
+    assert!(log.contains("FARM6X PICK nhặt Đá cấp 6 id=5"), "{}", log);
+    let last = log.lines().rfind(|l| l.contains("FARM6X DIAG")).unwrap();
+    assert!(last.contains("{18: "), "{}", last);
+    assert!(!log.contains("UPLEVEL DONE") && !log.contains("đã tạo marker"));
+}
+
 /// 35 → 49 alone leaves a character that is not there yet, and says what is missing.
 #[test]
 fn second_part_alone() {
@@ -215,6 +271,10 @@ fn second_part_alone() {
     let (logs, _) = play(&fk, "second", "username,password\nt05,secret-pass\nt31,secret-pass\n", &["--legs", "35to49", "--no-token"]);
     assert!(logs["t05"].contains("cần tích thêm chặng 1 → 35"), "{}", logs["t05"]);
     assert!(logs["t31"].contains("UPLEVEL DONE name=nvt31 level=49 task=33"), "{}", logs["t31"]);
+    // Phi tiêu: the fire ring (13) is cast between attacks, the stealth (15) never.
+    let heroes = fk.heroes.borrow();
+    let cast = |id: u8| heroes["t31"].sent.iter().any(|(_, cmd, p)| *cmd == 41 && p[1] == id);
+    assert!(cast(13) && !cast(15));
 }
 
 /// Without level-6 stones: xu buys the pieces, Okanechan gives the stones, map 39 only fills in.

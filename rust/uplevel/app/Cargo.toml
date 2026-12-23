@@ -7,6 +7,7 @@ edition = "2021"
 nso-uplevel-core = { path = "../core" }
 nso-uplevel1to35 = { path = "../1to35" }
 nso-uplevel35to49 = { path = "../35to49" }
+nso-uplevel49to6x = { path = "../49to6x" }
 tokio = { version = "1", default-features = false, features = ["rt", "net", "time", "io-util", "sync", "macros"] }
 
 [dev-dependencies]

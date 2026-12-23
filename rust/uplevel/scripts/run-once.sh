@@ -4,7 +4,7 @@
 #   ./run-once.sh                          mỗi tài khoản một luồng (tất cả cùng lúc)
 #   ./run-once.sh --workers 250 --proxy    thêm proxy trong proxy-tk.txt
 #   ./run-once.sh --phai quat            phái chung cho tài khoản không ghi cột phái
-#   ./run-once.sh --legs 1to35,35to49      chạy liền hai chặng (mặc định chỉ 1to35)
+#   ./run-once.sh --legs 1to35,35to49,49to6x   chạy liền các chặng (mặc định chỉ 1to35)
 #   ./run-once.sh --resume                 bỏ qua tài khoản đã có worker.done
 # Xem mọi tùy chọn: ./run-once.sh --help
 set -euo pipefail

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Uplevel 1 → 49 · Rust</title>
+<title>Uplevel 1 → 6x · Rust</title>
 <style>
 :root{
   --bg:#0d1014;--panel:#141920;--panel2:#1a2029;--line:#252d38;--ink:#e6eaf0;--mute:#8793a3;--dim:#5d6877;
@@ -104,6 +104,7 @@ aside h2{margin:0;font-size:15px}
 .goal{display:block;max-width:240px;overflow:hidden;text-overflow:ellipsis}
 .err{color:var(--bad)}
 .cls{color:var(--acc)}
+#cfgform [hidden]{display:none}
 .legs{white-space:nowrap;cursor:default}
 .leg{display:inline-flex;gap:4px;align-items:center;margin-right:8px;font-size:12px;cursor:pointer}
 .legs.own .leg input{outline:1px solid var(--acc);outline-offset:1px}
@@ -119,7 +120,7 @@ aside h2{margin:0;font-size:15px}
 <body>
 <div class="offline" id="offline">Mất kết nối tới tiến trình nso-uplevel — đang thử lại…</div>
 <header>
-  <div class="brand"><span>Uplevel <b>1 → 49</b></span><small id="server"></small></div>
+  <div class="brand"><span>Uplevel <b>1 → 6x</b></span><small id="server"></small></div>
   <span class="pill p-idle" id="runpill"><i></i><span>—</span></span>
   <div class="hstat">
     <div><span>RAM</span><b id="h-ram">—</b></div>
@@ -161,7 +162,7 @@ aside h2{margin:0;font-size:15px}
       <div>
         <h3>Chặng chạy (chung)</h3>
         <span id="cfglegs"></span>
-        <p class="note">Tích cả hai thì chạy liền một mạch. Riêng từng tài khoản: tích ở cột Chặng trong bảng; ô có viền màu là đang theo lựa chọn riêng. Đổi lúc đang chạy cũng có tác dụng ngay.</p>
+        <p class="note">Tích nhiều chặng thì chạy liền một mạch. Riêng từng tài khoản: tích ở cột Chặng trong bảng; ô có viền màu là đang theo lựa chọn riêng. Đổi lúc đang chạy cũng có tác dụng ngay.</p>
         <h3 style="margin-top:14px">Nhân vật</h3>
         <label class="col">Phái chọn ở level 10 (chung)<select name="phai">
           <option value="1">Kiếm</option><option value="2">Phi tiêu</option><option value="3">Kunai</option>
@@ -170,10 +171,26 @@ aside h2{margin:0;font-size:15px}
         <h3 style="margin-top:14px">Thao tác không hoàn tác được</h3>
         <label><input type="checkbox" name="gift"> Nhập giftcode tân thủ, nhận thư, dùng quà</label>
         <label><input type="checkbox" name="sell"> Bán đồ (delllllllllll.txt, đồ cũ sau khi thay)</label>
-        <label><input type="checkbox" name="buy"> Mua đồ (thức ăn, bình, nấm x2 exp, mũ Noel, túi)</label>
+        <label><input type="checkbox" name="buy"> Mua đồ (thức ăn, bình, nấm x2 exp, túi)</label>
+        <label><input type="checkbox" name="hat"> Mua mũ Noel khi chưa có (từ level 21)</label>
+        <label><input type="checkbox" name="reindeer"> Mua Tuần lộc khi chưa có (từ level 21, 1000 lượng, hạn 1 tháng)</label>
         <label><input type="checkbox" name="upgrade"> Nâng cấp đồ ở nhiệm vụ 12</label>
         <label><input type="checkbox" name="token"> Dùng Lệnh bài hoàn thành (nếu có) ở nhiệm vụ 29</label>
-        <p class="note">Nhiệm vụ 3 bắt buộc mua thức ăn và nhiệm vụ 12 bắt buộc nâng đồ: tắt hai mục cuối thì nhân vật dừng ở đó và được bỏ qua.</p>
+        <p class="note">Nhiệm vụ 3 bắt buộc mua thức ăn và nhiệm vụ 12 bắt buộc nâng đồ: tắt mục Mua đồ hoặc Nâng cấp đồ thì nhân vật dừng ở đó và được bỏ qua. Tắt Mua đồ là tắt luôn mua mũ, tuần lộc và bình.</p>
+      </div>
+      <div>
+        <h3>Bình HP / MP (từ level 30)</h3>
+        <label><input type="checkbox" name="hp_on"> Bơm HP theo cài đặt riêng</label>
+        <label class="col pot-hp">Bình mua<select name="hp_item"><option value="15">Bình HP vừa (lv30, 500 yên)</option><option value="16">Bình HP lớn (lv50, 1000 yên)</option></select></label>
+        <label class="col pot-hp">Bơm khi máu dưới (%)<input type="number" name="hp_pct" min="1" max="99"></label>
+        <label><input type="checkbox" name="mp_on"> Bơm MP theo cài đặt riêng</label>
+        <label class="col pot-mp">Bình mua<select name="mp_item"><option value="20">Bình MP vừa (lv30, 500 yên)</option><option value="21">Bình MP lớn (lv50, 1000 yên)</option></select></label>
+        <label class="col pot-mp">Bơm khi MP dưới (%)<input type="number" name="mp_pct" min="1" max="99"></label>
+        <label class="col pot-hp pot-mp">Mua tới số bình mỗi loại<input type="number" name="pot_stock" min="10" max="500"></label>
+        <p class="note">Không tích: tự uống khi HP dưới 50%, MP dưới 20%, bình lv30. Tích: còn dưới 10 bình thì mua bù khi đang ở trường hoặc làng, mỗi lần tối đa 50. Dưới level 50 luôn dùng bình lv30.</p>
+        <h3 style="margin-top:14px">Hằng ngày</h3>
+        <label><input type="checkbox" name="checkin"> Điểm danh (mỗi nhân vật 1 lần/ngày)</label>
+        <p class="note">Các mục này áp dụng từ lần Chạy kế tiếp.</p>
       </div>
       <div>
         <h3>Luồng chạy</h3>
@@ -276,10 +293,10 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const PH = {idle:"Chưa chạy",queued:"Chờ",connecting:"Đăng nhập",running:"Đang chạy",reconnecting:"Kết nối lại",done:"Xong",failed:"Lỗi",stopped:"Đã dừng"};
 const PHAI = ["—","Kiếm","Phi tiêu","Kunai","Cung","Đao","Quạt"];
-const STAGE = {as20:"NV 0–17", as35:"NV 18–23", as49:"NV 24–32"};
+const STAGE = {as20:"NV 0–17", as35:"NV 18–23", as49:"NV 24–32", farm6x:"farm lên level"};
 const TASKS = 33;  // main tasks 0..32
 // Parts of the road, as `config::LEGS`: key, label; bit 1<<index in a set.
-const LEGS = [["1to35","1→35"],["35to49","35→49"]];
+const LEGS = [["1to35","1→35"],["35to49","35→49"],["49to6x","49→6x"]];
 const legKeys = set => LEGS.filter((l,i)=>set&(1<<i)).map(l=>l[0]).join(",");
 const legNames = set => LEGS.filter((l,i)=>set&(1<<i)).map(l=>l[1]).join(" + ");
 const legBoxes = (set,who) => LEGS.map((l,i)=>'<label class="leg"><input type="checkbox" class="lg" data-bit="'+(1<<i)+'"'+(set&(1<<i)?" checked":"")+' aria-label="'+l[1]+(who?" cho "+who:"")+'">'+l[1]+"</label>").join("");
@@ -316,13 +333,13 @@ function render(){
   const all=[...S.acc.values()].sort((x,y)=>x.i-y.i);
   const cnt={all:all.length,active:0,queued:0,done:0,off:0,problem:0};
   let conn=0,stopped=0,failed=0,dc=0,cd=0,ca=0,lv=0,lvn=0;
-  const hist=new Array(TASKS).fill(0);
+  const hist=new Array(TASKS+1).fill(0);  // last one: past every quest, hunting
   for(const a of all){
     cnt[group(a)]++; if(isProblem(a)) cnt.problem++;
     if(a.ph==="connecting"||a.ph==="reconnecting") conn++;
     if(a.ph==="stopped") stopped++; if(a.ph==="failed") failed++;
     dc+=a.dc;
-    for(const c of a.chars){ ca++; lv+=c.lv; lvn++; if(c.dn) cd++; else if(c.task>=0&&c.task<TASKS) hist[c.task]++; }
+    for(const c of a.chars){ ca++; lv+=c.lv; lvn++; if(c.dn) cd++; else if(c.task>=0) hist[Math.min(c.task,TASKS)]++; }
   }
   for(const k in cnt) $("c-"+k).textContent=cnt[k];
   $("t-total").textContent=fmt(cnt.all); $("t-run").textContent=fmt(cnt.active); $("t-conn").textContent=conn? conn+" đang đăng nhập":"";
@@ -334,12 +351,12 @@ function render(){
   if(S.run) $("t-wd").textContent="· "+S.run.watchdog_hits+" lần";
   $("meter").style.width=cnt.all? (100*cnt.done/cnt.all).toFixed(1)+"%":"0";
   const top=Math.max(1,...hist);
-  $("hist").innerHTML=hist.map((n,t)=>'<button data-t="'+t+'" class="'+(t>=24?"hi":"")+(S.task===t?" on":"")+'" title="Nhiệm vụ '+t+": "+n+' nhân vật" aria-label="Lọc nhiệm vụ '+t+", "+n+' nhân vật"><b>'+(n||"")+'</b><div style="height:'+(n? Math.max(4,50*n/top):1)+'px"></div>'+t+"</button>").join("");
-  $("histlab").textContent= S.task>=0? "Đang lọc nhiệm vụ "+S.task+". Bấm lại cột đó để bỏ lọc." : "Bấm một cột để lọc bảng bên dưới.";
+  $("hist").innerHTML=hist.map((n,t)=>'<button data-t="'+t+'" class="'+(t>=24?"hi":"")+(S.task===t?" on":"")+'" title="'+(t<TASKS? "Nhiệm vụ "+t:"Đã xong nhiệm vụ 32")+": "+n+' nhân vật" aria-label="Lọc nhiệm vụ '+t+", "+n+' nhân vật"><b>'+(n||"")+'</b><div style="height:'+(n? Math.max(4,50*n/top):1)+'px"></div>'+(t<TASKS? t:"6x")+"</button>").join("");
+  $("histlab").textContent= S.task>=0? "Đang lọc "+(S.task<TASKS? "nhiệm vụ "+S.task:"nhân vật đã xong nhiệm vụ 32")+". Bấm lại cột đó để bỏ lọc." : "Bấm một cột để lọc bảng bên dưới.";
 
   const q=S.q.trim().toLowerCase();
   let list=all.filter(a=> S.filter==="all" || (S.filter==="problem"? isProblem(a) : group(a)===S.filter));
-  if(S.task>=0) list=list.filter(a=>a.chars.some(c=>c.task===S.task&&!c.dn));
+  if(S.task>=0) list=list.filter(a=>a.chars.some(c=>Math.min(c.task,TASKS)===S.task&&!c.dn));
   if(q) list=list.filter(a=> a.u.toLowerCase().includes(q) || a.mapn.toLowerCase().includes(q) || a.obj.toLowerCase().includes(q) || a.chars.some(c=>c.n.toLowerCase().includes(q)) || ("l"+a.lane)===q);
   const shown=list.slice(0,S.limit);
   $("rows").innerHTML=shown.map(a=>{
@@ -349,7 +366,7 @@ function render(){
       ch=esc(c.n)+' <span class="cls">'+esc(c.ph)+'</span> <span class="dim num">'+(a.cur+1)+"/"+a.chars.length+"</span>";
       level='<span class="num">'+a.lv+'</span><div class="mini" style="width:56px" title="exp '+fmt(a.xp)+" / "+fmt(a.xpn)+'"><div style="width:'+(a.xpn>0? Math.min(100,100*a.xp/a.xpn):0)+'%"></div></div>';
       task='<span class="num">'+a.task+(a.step>=0? "."+a.step:"")+'</span> <span class="mute">'+(STAGE[a.stage]||"")+"</span>"+track(a.task);
-      goal='<span class="goal" title="'+esc(a.obj)+'">'+esc(a.obj||(a.step<0? "Đi nhận nhiệm vụ":"—"))+"</span>";
+      goal='<span class="goal" title="'+esc(a.obj)+'">'+esc(a.obj||(a.stage==="farm6x"? "Đánh quái lên level":a.step<0? "Đi nhận nhiệm vụ":"—"))+"</span>";
       if(a.pm>0) goal+='<span class="num mute">'+a.pc+"/"+a.pm+'</span><div class="mini"><div style="width:'+Math.min(100,100*a.pc/a.pm)+'%"></div></div>';
       if(a.map>=0) map=esc(a.mapn)+' <span class="dim num" title="map '+a.map+", khu "+a.zone+'">'+a.map+"·"+a.zone+"</span>";
       if(a.mhp>0) hp='<span class="num">'+a.hp+'</span><div class="mini '+(a.hp<=0?"r":"g")+'" style="width:56px"><div style="width:'+Math.max(0,Math.min(100,100*a.hp/a.mhp))+'%"></div></div>';
@@ -406,6 +423,7 @@ function renderHead(j){
   $("schednote").textContent= j.cfg.sched_enabled? "Lần chạy lại kế tiếp: "+(j.cfg.next_run? dayClock(j.cfg.next_run):"—") : "Đang tắt. Khi bật, đến giờ sẽ dừng mọi thứ và chạy lại toàn bộ từ đầu.";
   if(!S.cfgDirty) for(const el of $("cfgform").elements){ if(!el.name) continue; if(el.type==="checkbox") el.checked=!!j.cfg[el.name]; else el.value=j.cfg[el.name]; }
   if(!S.cfgDirty) $("cfglegs").innerHTML=legBoxes(j.cfg.legs);
+  potOpts();
 }
 
 let polling=false, pollTimer;
@@ -447,6 +465,7 @@ function renderDrawer(){
   $("d-kv").innerHTML=kv.map(k=>"<div><span>"+esc(k[0])+"</span><b>"+esc(k[1])+"</b></div>").join("");
   $("d-chars").innerHTML=a.chars.map((c,k)=>{
     let st= c.dn? '<span style="color:var(--ok)">Xong</span>' : k===a.cur&&act? '<span style="color:var(--run)">Đang chơi</span>' : c.up? '<span style="color:var(--wait)">Làm dở</span>' : "Chưa chạy";
+    if(c.ck===S.today) st+=' <span class="mute">· đã điểm danh</span>';
     if(c.note && !(k===a.cur&&act)) st+=' <span class="mute">· '+esc(c.note)+"</span>";
     return "<tr><td class='num'>"+(k+1)+"</td><td><b>"+esc(c.n)+"</b></td><td class='num'>"+c.lv+"</td><td>"+esc(c.ph)+"</td><td class='num'>"+(c.task>=0? c.task:"—")+"</td><td style='white-space:normal'>"+st+"</td><td class='num mute'>"+(c.up? age(c.up)+" trước":"—")+"</td></tr>";
   }).join("") || '<tr><td colspan="7" class="mute">Chưa đăng nhập lần nào nên chưa biết danh sách nhân vật.</td></tr>';
@@ -488,7 +507,8 @@ $("b-stop").onclick=()=>{ if(confirm("Dừng tất cả tài khoản đang chạ
 $("b-cfg").onclick=()=>{ $("cfgcard").hidden=!$("cfgcard").hidden; };
 // The check uses the SAVED config: save unsaved ticks first.
 $("b-px").onclick=async()=>{ if(!S.cfgDirty || await saveCfg()) post("/api/proxy-check",{}); };
-$("cfgform").oninput=e=>{ if(e.target.name||e.target.classList.contains("lg")){ S.cfgDirty=true; $("cfgdirty").textContent="· có thay đổi chưa lưu"; } };
+function potOpts(){ const f=$("cfgform").elements; for(const el of document.querySelectorAll(".pot-hp,.pot-mp")) el.hidden=!((f.hp_on.checked&&el.classList.contains("pot-hp"))||(f.mp_on.checked&&el.classList.contains("pot-mp"))); }
+$("cfgform").oninput=e=>{ potOpts(); if(e.target.name||e.target.classList.contains("lg")){ S.cfgDirty=true; $("cfgdirty").textContent="· có thay đổi chưa lưu"; } };
 $("cfgform").onsubmit=e=>{ e.preventDefault(); saveCfg(); };
 $("accfile").onchange=async e=>{
   const f=e.target.files[0]; if(!f) return;
@@ -512,7 +532,7 @@ $("rows").onclick=e=>{
 $("bulk").onclick=e=>{ const op=e.target.dataset.op; if(!op) return; const u=[...S.sel].join(","); if(op!=="start" && !confirm((op==="stop"?"Dừng ":"Chạy lại ")+S.sel.size+" tài khoản đã chọn?")) return; post("/api/account",{u,op}).then(()=>{ S.sel.clear(); render(); }); };
 // An empty set is refused by the server; the next poll then puts the ticks back.
 async function setLegs(u,set){ await post("/api/legs",{u,legs:legKeys(set)}); render(); }
-$("bulklegs").innerHTML=legBoxes(3);
+$("bulklegs").innerHTML=legBoxes(7);
 $("b-legs").onclick=()=>setLegs([...S.sel].join(","),legSet($("bulklegs")));
 $("b-legs0").onclick=()=>post("/api/legs",{u:[...S.sel].join(","),legs:"common"});
 $("d-close").onclick=closeDrawer;

@@ -6,7 +6,7 @@ Nguồn hành vi: `uplevel1to35/` (ghép `uplevel/` và `uplevel35/`) phủ lên
 
 `rust/uplevel` là workspace riêng cho uplevel; `core` không phụ thuộc và không sửa `rust/nvhn`. Mỗi chặng là một thư viện
 (`enter`, `tick`, `stage`); `app/src/bot.rs` cài đặt trait `core::flow::Feature`, chọn chặng theo `ctaskId` và các ô được
-tích. Chặng sau (`49to6x`) thêm một thư mục cạnh `35to49`, một dòng trong `core::config::LEGS` (và `LEGS` của trang web)
+tích. Chặng sau thêm một thư mục cạnh `35to49`, một dòng trong `core::config::LEGS` (và `LEGS` của trang web)
 và một nhánh trong `app/src/bot.rs`.
 
 | Rust | Java |

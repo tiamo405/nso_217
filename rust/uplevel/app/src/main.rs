@@ -1,5 +1,5 @@
 //! `nso-uplevel`: every part of the uplevel road in one process with one dashboard. The parts are
-//! libraries (`1to35/`, `35to49/`); an account plays the ones ticked for it, one after the other.
+//! libraries (`1to35/`, `35to49/`, `49to6x/`); an account plays the ones ticked for it, one after the other.
 
 #[macro_use]
 extern crate nso_uplevel_core as core_;

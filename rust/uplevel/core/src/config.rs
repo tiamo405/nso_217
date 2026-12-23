@@ -30,9 +30,10 @@ pub struct App {
 }
 
 /// Parts of the road an account can be asked to play, lowest first; bit `1 << index` in a set.
-pub const LEGS: [(&str, &str); 2] = [("1to35", "1 → 35"), ("35to49", "35 → 49")];
+pub const LEGS: [(&str, &str); 3] = [("1to35", "1 → 35"), ("35to49", "35 → 49"), ("49to6x", "49 → 6x")];
 pub const LEG_1TO35: u8 = 1;
 pub const LEG_35TO49: u8 = 2;
+pub const LEG_49TO6X: u8 = 4;
 
 /// `1to35,35to49` → bits; `None` when a name is unknown or nothing is named.
 pub fn parse_legs(v: &str) -> Option<u8> {
@@ -206,6 +207,16 @@ pub struct Opts {
     pub upgrade: bool,
     /// Use a "Lệnh bài hoàn thành" (item 663) to finish task 29 at once (irreversible).
     pub token: bool,
+    /// Buy the Noel hat / the reindeer (1000 lượng, one month) from level 21 on (irreversible).
+    pub hat: bool,
+    pub reindeer: bool,
+    /// Daily check-in of every character.
+    pub checkin: bool,
+    /// The operator's own potion settings; `None` = like Java (HP < 50 %, MP < 20 %, level 30).
+    pub auto_hp: Option<Pump>,
+    pub auto_mp: Option<Pump>,
+    /// Potions of each kind to buy up to.
+    pub pot_stock: i32,
     pub stop_after: StopAfter,
     pub request_mob_tpl: bool,
     pub echo: bool,
@@ -231,6 +242,26 @@ pub struct Opts {
     pub web_port: u16,
 }
 
+/// Drink below `pct` %, and which potion to keep in the bag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pump {
+    pub pct: i32,
+    pub item: i32,
+}
+
+/// Potions sold for yên at Kiriko: level 30, level 50.
+pub const HP_POTIONS: [i32; 2] = [15, 16];
+pub const MP_POTIONS: [i32; 2] = [20, 21];
+
+impl Pump {
+    /// The potion a character can drink: the chosen one, the level-30 one below level 50, none
+    /// below 30.
+    pub fn usable(self, level: i32) -> Option<i32> {
+        let small = if HP_POTIONS.contains(&self.item) { HP_POTIONS[0] } else { MP_POTIONS[0] };
+        (level >= 30).then_some(if level >= 50 { self.item } else { small })
+    }
+}
+
 pub fn usage(app: &App) -> String {
     format!(
         "\
@@ -240,7 +271,7 @@ pub fn usage(app: &App) -> String {
   --accounts FILE       mặc định <root>/{csv}: username,password[,phái]
   --phai X              phái chung: kiem | tieu | kunai | cung | dao | quat hoặc 1..6 (mặc định kiem);
                         cột thứ 3 của CSV ghi tên phái thì tài khoản đó theo cột này
-  --legs A,B            chặng chạy: 1to35, 35to49 hoặc cả hai (mặc định 1to35); tích riêng từng tài
+  --legs A,B            chặng chạy, một hoặc nhiều: 1to35, 35to49, 49to6x (mặc định 1to35); tích riêng từng tài
                         khoản trên web thì theo phần tích riêng
   --only u1,u2          chỉ chạy các username này
   --limit N             chỉ chạy N account đầu
@@ -253,6 +284,14 @@ pub fn usage(app: &App) -> String {
   --no-buy              không mua bất cứ thứ gì (thức ăn, bình, mũ Noel, nấm, đồ nhiệm vụ 12)
   --no-upgrade          không nâng cấp trang bị cho nhiệm vụ 12 (nhân vật sẽ dừng ở nhiệm vụ này)
   --no-token            không dùng Lệnh bài hoàn thành (663) ở nhiệm vụ 29
+  --no-hat              không mua mũ Noel (có sẵn vẫn đội). Mũ và tuần lộc chỉ xét từ level 21
+  --reindeer            mua Tuần lộc khi chưa có (1000 lượng, hạn 1 tháng)
+  --checkin             điểm danh hằng ngày, mỗi nhân vật một lần
+  --auto-hp N           uống bình HP khi máu dưới N % (từ level 30; không đặt = 50, bình lv30)
+  --hp-item 15|16       bình HP mua và uống: 15 = lv30, 16 = lv50 (mặc định 15)
+  --auto-mp N           như trên cho MP (không đặt = 20)
+  --mp-item 20|21       bình MP: 20 = lv30, 21 = lv50 (mặc định 20)
+  --pot-stock N         mua tới N bình mỗi loại khi còn dưới 10 (mặc định 50)
   --proxy               dùng proxy SOCKS5 trong proxy-tk.txt, chia đều luồng cho các proxy + mạng máy
   --proxy-file FILE     mặc định $PROXY_TK_FILE hoặc <root>/proxy-tk.txt (mỗi dòng host:port:user:password)
   --no-proxy-local      không chia luồng nào cho mạng máy (giống NSO_PROXY_USE_LOCAL=0)
@@ -277,6 +316,8 @@ pub fn usage(app: &App) -> String {
 impl Opts {
     pub fn parse(app: &'static App, args: &[String]) -> Result<Opts, String> {
         let mut root: Option<PathBuf> = None;
+        let (mut pct_hp, mut pct_mp) = (None, None);
+        let (mut item_hp, mut item_mp) = (HP_POTIONS[0], MP_POTIONS[0]);
         let mut o = Opts {
             app,
             root: PathBuf::new(),
@@ -293,6 +334,12 @@ impl Opts {
             buy: true,
             upgrade: true,
             token: true,
+            hat: true,
+            reindeer: false,
+            checkin: false,
+            auto_hp: None,
+            auto_mp: None,
+            pot_stock: 50,
             stop_after: StopAfter::Never,
             request_mob_tpl: true,
             echo: false,
@@ -337,7 +384,17 @@ impl Opts {
                 "--no-buy" => o.buy = false,
                 "--no-upgrade" => o.upgrade = false,
                 "--no-token" => o.token = false,
-                "--legs" => o.legs = parse_legs(&val(&mut i)?).ok_or("--legs phải là 1to35, 35to49 hoặc cả hai")?,
+                "--no-hat" => o.hat = false,
+                "--reindeer" => o.reindeer = true,
+                "--checkin" => o.checkin = true,
+                k @ ("--auto-hp" | "--auto-mp") => {
+                    let pct = val(&mut i)?.parse::<i32>().ok().filter(|v| (1..=99).contains(v)).ok_or("--auto-hp/--auto-mp phải từ 1 đến 99")?;
+                    *(if k == "--auto-hp" { &mut pct_hp } else { &mut pct_mp }) = Some(pct);
+                }
+                "--hp-item" => item_hp = val(&mut i)?.parse().ok().filter(|v| HP_POTIONS.contains(v)).ok_or("--hp-item phải là 15 hoặc 16")?,
+                "--mp-item" => item_mp = val(&mut i)?.parse().ok().filter(|v| MP_POTIONS.contains(v)).ok_or("--mp-item phải là 20 hoặc 21")?,
+                "--pot-stock" => o.pot_stock = val(&mut i)?.parse().ok().filter(|v| (10..=500).contains(v)).ok_or("--pot-stock phải từ 10 đến 500")?,
+                "--legs" => o.legs = parse_legs(&val(&mut i)?).ok_or("--legs phải gồm 1to35, 35to49, 49to6x (cách nhau bằng dấu phẩy)")?,
                 "--proxy" => o.use_proxy = true,
                 "--proxy-file" => proxy_file = Some(PathBuf::from(val(&mut i)?)),
                 "--no-proxy-local" => o.proxy_use_local = false,
@@ -366,6 +423,8 @@ impl Opts {
             }
             i += 1;
         }
+        o.auto_hp = pct_hp.map(|pct| Pump { pct, item: item_hp });
+        o.auto_mp = pct_mp.map(|pct| Pump { pct, item: item_mp });
         o.root = match root {
             Some(r) => r,
             None => {
@@ -431,7 +490,13 @@ mod tests {
         assert_eq!(o.accounts_file, PathBuf::from("/x/a.csv"));
         assert_eq!(p(&["--root", "/x", "--phai", "Phi Tiêu"]).unwrap().phai, 2);
         assert_eq!(p(&["--root", "/x", "--legs", "35to49, 1to35"]).unwrap().legs, LEG_1TO35 | LEG_35TO49);
-        assert_eq!((parse_legs(""), parse_legs("1to35,x"), legs_key(3)), (None, None, "1to35,35to49".to_string()));
+        assert_eq!((parse_legs(""), parse_legs("1to35,x"), legs_key(7)), (None, None, "1to35,35to49,49to6x".to_string()));
+        let o = p(&["--root", "/x", "--auto-hp", "60", "--hp-item", "16", "--reindeer", "--no-hat"]).unwrap();
+        assert_eq!((o.auto_hp, o.auto_mp), (Some(Pump { pct: 60, item: 16 }), None));
+        assert!(o.reindeer && !o.hat && !o.checkin);
+        let u = |item, lv| Pump { pct: 1, item }.usable(lv);
+        assert_eq!((u(16, 29), u(16, 49), u(16, 50), u(21, 49), u(20, 60)), (None, Some(15), Some(16), Some(20), Some(20)));
+        assert!(p(&["--hp-item", "20"]).is_err() && p(&["--auto-mp", "0"]).is_err());
         assert!(p(&["--bogus"]).is_err() && p(&["--phai", "7"]).is_err());
     }
 }

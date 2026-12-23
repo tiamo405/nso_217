@@ -6,5 +6,5 @@ extern crate nso_uplevel_core as core_;
 
 pub mod bot;
 mod daily;
-mod farm;
+pub mod farm;
 mod treasure;

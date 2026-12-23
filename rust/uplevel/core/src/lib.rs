@@ -8,6 +8,7 @@
 pub mod logx;
 
 pub mod auto;
+pub mod checkin;
 pub mod config;
 pub mod data;
 pub mod fake;
