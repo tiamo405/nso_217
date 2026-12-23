@@ -210,6 +210,9 @@ pub struct Opts {
     /// Buy the Noel hat / the reindeer (1000 lượng, one month) from level 21 on (irreversible).
     pub hat: bool,
     pub reindeer: bool,
+    /// Lãnh dược at night from level 21 on (50 lượng each, irreversible); the second is a test hook.
+    pub lanh: bool,
+    pub lanh_any_hour: bool,
     /// Daily check-in of every character.
     pub checkin: bool,
     /// The operator's own potion settings; `None` = like Java (HP < 50 %, MP < 20 %, level 30).
@@ -286,6 +289,8 @@ pub fn usage(app: &App) -> String {
   --no-token            không dùng Lệnh bài hoàn thành (663) ở nhiệm vụ 29
   --no-hat              không mua mũ Noel (có sẵn vẫn đội). Mũ và tuần lộc chỉ xét từ level 21
   --reindeer            mua Tuần lộc khi chưa có (1000 lượng, hạn 1 tháng)
+  --lanh                từ 18h đến 6h (GMT+7) mua và dùng lãnh dược khi chưa có hiệu ứng (50 lượng, 6 tiếng)
+  --lanh-any-hour       (test) lãnh dược không xét giờ
   --checkin             điểm danh hằng ngày, mỗi nhân vật một lần
   --auto-hp N           uống bình HP khi máu dưới N % (từ level 30; không đặt = 50, bình lv30)
   --hp-item 15|16       bình HP mua và uống: 15 = lv30, 16 = lv50 (mặc định 15)
@@ -336,6 +341,8 @@ impl Opts {
             token: true,
             hat: true,
             reindeer: false,
+            lanh: false,
+            lanh_any_hour: false,
             checkin: false,
             auto_hp: None,
             auto_mp: None,
@@ -386,6 +393,8 @@ impl Opts {
                 "--no-token" => o.token = false,
                 "--no-hat" => o.hat = false,
                 "--reindeer" => o.reindeer = true,
+                "--lanh" => o.lanh = true,
+                "--lanh-any-hour" => o.lanh_any_hour = true,
                 "--checkin" => o.checkin = true,
                 k @ ("--auto-hp" | "--auto-mp") => {
                     let pct = val(&mut i)?.parse::<i32>().ok().filter(|v| (1..=99).contains(v)).ok_or("--auto-hp/--auto-mp phải từ 1 đến 99")?;

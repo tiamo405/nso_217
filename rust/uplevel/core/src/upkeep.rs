@@ -11,6 +11,7 @@ use crate::auto::{Client, Res};
 use crate::config::Pump;
 use crate::data::{GameData, ItemT};
 use crate::game::Game;
+use crate::hub;
 use crate::quest::school_map;
 use crate::svc;
 
@@ -129,6 +130,9 @@ pub struct Upkeep {
     wear_at: [u64; 2],
     wear_tries: [u32; 2],
     pump_at: u64,
+    /// Lãnh dược: when to try again, uses in a row that showed no effect.
+    lanh_at: u64,
+    lanh_tries: u32,
     food_level: i32,
     food_box: bool,
     food_bought: u64,
@@ -260,6 +264,7 @@ impl Upkeep {
         Ok(self.mushroom(c, 0).await?
             || self.hat(c).await?
             || self.reindeer(c).await?
+            || self.lanh(c).await?
             || self.pump(c).await?
             || self.food(c).await?
             || self.books(c).await?
@@ -449,6 +454,53 @@ impl Upkeep {
         if ok {
             self.wear_at[k] = c.now() + 3_600_000;
         }
+        Ok(true)
+    }
+
+    /// Lãnh dược (item 1080, effect 45 for 6 hours): not in Java, as `rust/nvhn` (`lanh.rs`). At night
+    /// the server puts effect 44 on everyone: half the damage and healing. Same shop as Tuần lộc.
+    pub async fn lanh(&mut self, c: &mut Client) -> Res<bool> {
+        const ITEM: i32 = 1080;
+        // Measured on nsm1.
+        const PRICE: i32 = 50;
+        let o = c.sh.clone();
+        let night = o.opts.lanh_any_hour || hub::cold_night(hub::epoch());
+        if !o.opts.lanh || !night || c.g.level <= 20 || c.hold_map || c.now() < self.lanh_at || c.g.has_eff(45) {
+            return Ok(false);
+        }
+        self.lanh_at = c.now() + MIN10;
+        // Never pay on and on for something that does not show.
+        if self.lanh_tries >= 3 {
+            return Ok(false);
+        }
+        let luong = c.g.luong;
+        let mut slot = c.take_from_box(ITEM).await?;
+        if slot.is_none() {
+            if !o.opts.buy || luong < PRICE {
+                lg!(c.log, "RUST LANH DUOC: không mua (lượng={}, cần {}), 10 phút sau xem lại", luong, PRICE);
+                return Ok(false);
+            }
+            if c.g.map_id != GOOSHO_MAP {
+                self.lanh_at = 0;
+                c.travel(GOOSHO_MAP).await?;
+                return Ok(true);
+            }
+            c.open_shop(GOOSHO, 0, 14).await?;
+            if let Some(idx) = c.offer(ITEM) {
+                lg!(c.log, "RUST LANH DUOC: mua id={} shopIndex={} lượng={}", ITEM, idx, luong);
+                svc::buy_item(&mut c.out, 14, idx, 1);
+                slot = c.wait_bag(ITEM, 5000).await?;
+            }
+        }
+        let Some(slot) = slot else {
+            lg!(c.log, "RUST LANH DUOC: không mua được, 10 phút sau thử lại");
+            self.lanh_tries += 1;
+            return Ok(true);
+        };
+        svc::use_item(&mut c.out, slot as i32);
+        let ok = c.poll_until(5000, |c| c.g.has_eff(45)).await?;
+        self.lanh_tries = if ok { 0 } else { self.lanh_tries + 1 };
+        lg!(c.log, "RUST LANH DUOC: {} lượng {} -> {}", if ok { "đã có hiệu ứng," } else { "dùng xong chưa thấy hiệu ứng," }, luong, c.g.luong);
         Ok(true)
     }
 
@@ -696,6 +748,15 @@ mod tests {
         assert_eq!(affordable(5950, RESERVE_YEN, 100, 20), 9);
         assert_eq!(affordable(1_000_000, RESERVE_YEN, 500, 200), 50);
         assert_eq!([94, 98, 99, 119, 123, 124].map(weapon_class), [1, 1, 3, 6, 6, 0]);
+    }
+
+    #[test]
+    fn cold_medicine_ids() {
+        let Some(g) = game_with_data() else { return };
+        let d = g.d();
+        assert_eq!(d.item_name(1080).to_lowercase(), "lãnh dược");
+        let i = d.effs.iter().position(|e| e.id == 45).unwrap();
+        assert!(d.eff_names[i].to_lowercase().contains("lãnh dược"), "{}", d.eff_names[i]);
     }
 
     #[test]

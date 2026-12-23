@@ -40,6 +40,7 @@ pub struct RunCfg {
     pub token: bool,
     pub hat: bool,
     pub reindeer: bool,
+    pub lanh: bool,
     pub checkin: bool,
     pub hp_on: bool,
     pub hp: Pump,
@@ -72,6 +73,7 @@ impl RunCfg {
             token: o.token,
             hat: o.hat,
             reindeer: o.reindeer,
+            lanh: o.lanh,
             checkin: o.checkin,
             hp_on: o.auto_hp.is_some(),
             hp: o.auto_hp.unwrap_or(Pump { pct: 50, item: config::HP_POTIONS[0] }),
@@ -91,7 +93,7 @@ impl RunCfg {
 
     pub fn encode(&self) -> String {
         format!(
-            "workers={}\nstagger_ms={}\nphai={}\nlegs={}\ngift={}\nsell={}\nbuy={}\nupgrade={}\ntoken={}\nhat={}\nreindeer={}\ncheckin={}\nhp_on={}\nhp_item={}\nhp_pct={}\nmp_on={}\nmp_item={}\nmp_pct={}\npot_stock={}\nuse_proxy={}\nproxy_use_local={}\nwatchdog_secs={}\nsched_enabled={}\nsched_start={}\nsched_hours={}\nsched_last={}\ndesired={}\n",
+            "workers={}\nstagger_ms={}\nphai={}\nlegs={}\ngift={}\nsell={}\nbuy={}\nupgrade={}\ntoken={}\nhat={}\nreindeer={}\nlanh={}\ncheckin={}\nhp_on={}\nhp_item={}\nhp_pct={}\nmp_on={}\nmp_item={}\nmp_pct={}\npot_stock={}\nuse_proxy={}\nproxy_use_local={}\nwatchdog_secs={}\nsched_enabled={}\nsched_start={}\nsched_hours={}\nsched_last={}\ndesired={}\n",
             self.workers,
             self.stagger_ms,
             self.phai,
@@ -103,6 +105,7 @@ impl RunCfg {
             self.token,
             self.hat,
             self.reindeer,
+            self.lanh,
             self.checkin,
             self.hp_on,
             self.hp.item,
@@ -142,6 +145,7 @@ impl RunCfg {
                 "token" => self.token = b(v),
                 "hat" => self.hat = b(v),
                 "reindeer" => self.reindeer = b(v),
+                "lanh" => self.lanh = b(v),
                 "checkin" => self.checkin = b(v),
                 "hp_on" => self.hp_on = b(v),
                 "mp_on" => self.mp_on = b(v),
@@ -409,6 +413,7 @@ impl Ctl {
         opts.token = self.cfg.token;
         opts.hat = self.cfg.hat;
         opts.reindeer = self.cfg.reindeer;
+        opts.lanh = self.cfg.lanh;
         opts.checkin = self.cfg.checkin;
         opts.auto_hp = self.cfg.hp_on.then_some(self.cfg.hp);
         opts.auto_mp = self.cfg.mp_on.then_some(self.cfg.mp);
@@ -768,7 +773,7 @@ fn enqueue(h: &Handle, only: Option<Vec<usize>>, kind: &str) -> Result<String, S
             c.run_kind = kind.to_string();
         }
         let msg = format!(
-            "{}: {} tài khoản vào hàng chờ, {} luồng, giãn {} ms, chặng chung={}, phái chung={}, giftcode={}, bán đồ={}, mua đồ={}, nâng cấp={}, mũ Noel={}, tuần lộc={}, điểm danh={}, bơm HP={}, bơm MP={}. {}",
+            "{}: {} tài khoản vào hàng chờ, {} luồng, giãn {} ms, chặng chung={}, phái chung={}, giftcode={}, bán đồ={}, mua đồ={}, nâng cấp={}, mũ Noel={}, tuần lộc={}, lãnh dược={}, điểm danh={}, bơm HP={}, bơm MP={}. {}",
             kind,
             added,
             c.lanes.iter().filter(|l| l.alive).count(),
@@ -781,6 +786,7 @@ fn enqueue(h: &Handle, only: Option<Vec<usize>>, kind: &str) -> Result<String, S
             c.cfg.upgrade,
             c.cfg.hat,
             c.cfg.reindeer,
+            c.cfg.lanh,
             c.cfg.checkin,
             pump(c.cfg.hp_on, c.cfg.hp),
             pump(c.cfg.mp_on, c.cfg.mp),
@@ -929,7 +935,7 @@ mod tests {
         c.phai = 4;
         c.legs = 3;
         c.token = false;
-        (c.hat, c.reindeer, c.checkin, c.hp_on) = (false, true, true, true);
+        (c.hat, c.reindeer, c.lanh, c.checkin, c.hp_on) = (false, true, true, true, true);
         (c.hp, c.mp.pct, c.pot_stock) = (Pump { pct: 40, item: 16 }, 25, 80);
         c.sell = false;
         c.upgrade = false;

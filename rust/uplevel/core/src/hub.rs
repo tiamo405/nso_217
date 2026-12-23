@@ -173,6 +173,12 @@ pub fn game_day_of(epoch_secs: i64) -> i64 {
     (epoch_secs + 7 * 3600).div_euclid(86_400)
 }
 
+/// 18:00 to 06:00 GMT+7, when the server halves what characters without Lãnh dược do.
+pub fn cold_night(epoch_secs: i64) -> bool {
+    let h = (epoch_secs + 7 * 3600).rem_euclid(86_400) / 3600;
+    !(6..18).contains(&h)
+}
+
 pub fn game_day() -> i64 {
     game_day_of(epoch())
 }
@@ -269,6 +275,8 @@ mod tests {
         let t = 1_797_094_799;
         assert_eq!(game_day_of(t) + 1, game_day_of(t + 1));
         assert_eq!(game_day_of(t - 86_399), game_day_of(t));
+        let h = |h: i64| cold_night(t + 1 + h * 3600);
+        assert!(h(0) && h(5) && cold_night(t + 6 * 3600) && !h(6) && !h(17) && h(18) && h(23));
     }
 
     #[test]

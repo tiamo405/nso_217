@@ -260,7 +260,7 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
     let next = runner::next_scheduled(g, now).map(|t| t.to_string()).unwrap_or_else(|| "null".into());
     let _ = write!(
         o,
-        "\"cfg\":{{\"workers\":{},\"stagger_ms\":{},\"phai\":{},\"legs\":{},\"gift\":{},\"sell\":{},\"buy\":{},\"upgrade\":{},\"token\":{},\"hat\":{},\"reindeer\":{},\"checkin\":{},\"hp_on\":{},\"hp_item\":{},\"hp_pct\":{},\"mp_on\":{},\"mp_item\":{},\"mp_pct\":{},\"pot_stock\":{},\"use_proxy\":{},\"proxy_use_local\":{},\"watchdog_secs\":{},\"sched_enabled\":{},\"sched_start\":{},\"sched_hours\":{},\"sched_last\":{},\"next_run\":{},\"desired\":{}}},",
+        "\"cfg\":{{\"workers\":{},\"stagger_ms\":{},\"phai\":{},\"legs\":{},\"gift\":{},\"sell\":{},\"buy\":{},\"upgrade\":{},\"token\":{},\"hat\":{},\"reindeer\":{},\"lanh\":{},\"checkin\":{},\"hp_on\":{},\"hp_item\":{},\"hp_pct\":{},\"mp_on\":{},\"mp_item\":{},\"mp_pct\":{},\"pot_stock\":{},\"use_proxy\":{},\"proxy_use_local\":{},\"watchdog_secs\":{},\"sched_enabled\":{},\"sched_start\":{},\"sched_hours\":{},\"sched_last\":{},\"next_run\":{},\"desired\":{}}},",
         g.workers,
         g.stagger_ms,
         g.phai,
@@ -272,6 +272,7 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
         g.token,
         g.hat,
         g.reindeer,
+        g.lanh,
         g.checkin,
         g.hp_on,
         g.hp.item,

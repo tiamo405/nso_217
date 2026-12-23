@@ -218,7 +218,7 @@ fn both_parts_in_one_go() {
 fn extras_from_the_settings() {
     let Some(fk) = world() else { return };
     let csv = "username,password\nt14r,secret-pass\nt33r,secret-pass\nt33,secret-pass\n";
-    let flags = ["--legs", "1to35,35to49,49to6x", "--reindeer", "--checkin", "--auto-hp", "90", "--hp-item", "16", "--auto-mp", "50", "--mp-item", "21"];
+    let flags = ["--legs", "1to35,35to49,49to6x", "--reindeer", "--lanh", "--lanh-any-hour", "--checkin", "--auto-hp", "90", "--hp-item", "16", "--auto-mp", "50", "--mp-item", "21"];
     let (logs, _) = play_for(&fk, "extras", csv, &flags, Some(1));
     for u in ["t14r", "t33r"] {
         in_order(&logs[u], &["ĐIỂM DANH: ", "đã nhận xong"]);
@@ -226,11 +226,13 @@ fn extras_from_the_settings() {
         assert_eq!(logs[u].matches("TUAN LOC mua id=742").count(), 1, "{}", u);
         in_order(&logs[u], &["NOEL dùng id=351 xong"]);
         in_order(&logs[u], &["TUAN LOC dùng id=742 xong"]);
+        assert_eq!(logs[u].matches("LANH DUOC: mua").count(), 1, "{}: once in six hours", u);
+        in_order(&logs[u], &["LANH DUOC: đã có hiệu ứng, lượng"]);
     }
     assert!(logs["t33"].contains("TUAN LOC thiếu lượng") && !logs["t33"].contains("TUAN LOC mua"));
     // Level 14 at the start: nothing bought until past 20.
     let young = logs["t14r"].split("level=21 ").next().unwrap();
-    assert!(young.len() < logs["t14r"].len() && !young.contains("NOEL mua") && !young.contains("TUAN LOC"));
+    assert!(young.len() < logs["t14r"].len() && !young.contains("NOEL mua") && !young.contains("TUAN LOC") && !young.contains("LANH DUOC"));
     // Below level 50 the level-30 potion, then the chosen one.
     in_order(&logs["t33r"], &["mua Bình HP vừa id=15", "mua Bình HP lớn id=16"]);
     assert!(logs["t33r"].contains("mua Bình MP lớn id=21"));

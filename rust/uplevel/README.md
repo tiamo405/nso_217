@@ -102,7 +102,7 @@ Tools; cách cài y như [rust/nvhn/README.md](../nvhn/README.md#chạy-trên-wi
 
 Nhân vật bị dừng kiểu này được bỏ qua kèm dòng `RUST DỪNG nhân vật …`.
 
-## Tuần lộc, mũ Noel, bơm HP/MP, điểm danh
+## Tuần lộc, mũ Noel, lãnh dược, bơm HP/MP, điểm danh
 
 Cùng cách làm với `rust/nvhn`; ô tích nằm trong **Cấu hình**, áp dụng từ lần Chạy kế tiếp.
 
@@ -110,13 +110,14 @@ Cùng cách làm với `rust/nvhn`; ô tích nằm trong **Cấu hình**, áp d�
 |---|---|---|
 | `--no-hat` để tắt | bật | Mũ Noel 351/352 ở Goosho. **Chỉ từ level 21** |
 | `--reindeer` | tắt | Tuần lộc 742 ở Goosho, 1000 lượng, hạn 1 tháng. **Chỉ từ level 21**; thiếu lượng thì bỏ qua |
+| `--lanh` | tắt | Lãnh dược 1080 ở Goosho, 50 lượng, hiệu lực 6 tiếng: từ 18h đến 6h, chưa có hiệu ứng thì mua và dùng (tối đa 2 lần mỗi đêm). **Chỉ từ level 21**. Dùng 3 lần liền không thấy hiệu ứng thì thôi |
 | `--checkin` | tắt | Điểm danh mỗi nhân vật một lần một ngày, **mọi level**. Chạy qua nửa đêm thì điểm danh ngày mới |
 | `--auto-hp N --hp-item 15/16` | như Java: dưới 50%, bình lv30 | Uống khi HP dưới N %, dùng loại bình đã chọn |
 | `--auto-mp N --mp-item 20/21` | như Java: dưới 20%, bình lv30 | Như trên cho MP |
 | `--pot-stock N` | 50 | Bơm theo cài đặt riêng: còn dưới 10 bình thì mua bù tới N khi đang ở trường hoặc làng |
 
 Cài đặt bơm có tác dụng từ level 30; dưới level 50 luôn dùng bình lv30. Mũ và tuần lộc có sẵn trong túi hoặc rương thì
-đeo luôn dù đang tắt mua. Log: `NOEL`, `TUAN LOC`, `HPPOT`, `RUST ĐIỂM DANH`.
+đeo luôn dù đang tắt mua. Log: `NOEL`, `TUAN LOC`, `HPPOT`, `RUST LANH DUOC`, `RUST ĐIỂM DANH`.
 
 Phi tiêu không dùng và không cộng điểm vào Hoshitama (ẩn thân).
 

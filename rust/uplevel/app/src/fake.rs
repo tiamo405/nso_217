@@ -106,6 +106,8 @@ pub struct Hero {
     pub locked: bool,
     /// Checked in today.
     pub checked: bool,
+    /// Sent again at every login, as the real server does.
+    effs: Vec<(i32, i32)>,
     pub upgrades: u32,
     pub deaths: u32,
     kills: i32,
@@ -227,6 +229,7 @@ impl Fake {
             kicked: false,
             locked: false,
             checked: false,
+            effs: Vec::new(),
             upgrades: 0,
             deaths: 0,
             kills: 0,
@@ -376,7 +379,7 @@ fn npcs_of(map: i32) -> Vec<i32> {
 fn stock(shop: i32) -> Vec<i32> {
     match shop {
         7 => vec![13, 18, 14, 19, 15, 20, 16, 21],
-        14 => vec![248, 215, 229, 742],
+        14 => vec![248, 215, 229, 742, 1080],
         32 => vec![351, 352],
         19 => vec![174],
         28 => vec![124],
@@ -483,6 +486,8 @@ impl Conn {
     }
 
     async fn effect(&mut self, eff: i32, secs: i32) {
+        self.h.effs.retain(|e| e.0 != eff);
+        self.h.effs.push((eff, secs));
         self.send(|o| {
             o.sub(-30, -101).byte(eff).int(0).int(secs * 1000).short(0);
         })
@@ -877,6 +882,10 @@ impl Conn {
                 })
                 .await;
             }
+            (1080, _) => {
+                self.take(i, 1).await;
+                self.effect(45, 6 * 3600).await;
+            }
             (248, _) => {
                 self.take(i, 1).await;
                 self.effect(22, 5 * 3600).await;
@@ -959,6 +968,7 @@ impl Conn {
     async fn buy(&mut self, shop: i32, idx: usize, qty: i32) {
         let tpl = if shop == 9 { [23, 24, 25, 26, 27][idx.min(4)] } else { stock(shop)[idx] };
         match shop {
+            14 if tpl == 1080 => self.h.luong -= 50,
             14 if tpl == 742 => self.h.luong -= 1000,
             14 => self.h.luong -= 10 * qty,
             19 | 28 | 29 => self.h.xu -= 5000 * qty,
@@ -1221,6 +1231,9 @@ impl Conn {
                 }
                 self.me(-127).await;
                 self.enter(self.h.map, 0).await;
+                for (e, secs) in self.h.effs.clone() {
+                    self.effect(e, secs).await;
+                }
                 self.show_task().await;
             }
             (-28, -85) => {
