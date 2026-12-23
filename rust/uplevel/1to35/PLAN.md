@@ -4,9 +4,10 @@ Nguồn hành vi: `uplevel1to35/` (ghép `uplevel/` và `uplevel35/`) phủ lên
 
 ## Cấu trúc
 
-`rust/uplevel` là workspace riêng cho uplevel; `core` không phụ thuộc và không sửa `rust/nvhn`. Bản sau (`to49`,
-`49to6x`) thêm một thư mục cạnh `1to35`, cài đặt trait `core::flow::Feature` (`enter`, `tick`, `stage`) và khai báo
-một `App` (tên, cổng, file tài khoản, trang web).
+`rust/uplevel` là workspace riêng cho uplevel; `core` không phụ thuộc và không sửa `rust/nvhn`. Mỗi chặng là một thư viện
+(`enter`, `tick`, `stage`); `app/src/bot.rs` cài đặt trait `core::flow::Feature`, chọn chặng theo `ctaskId` và các ô được
+tích. Chặng sau (`49to6x`) thêm một thư mục cạnh `35to49`, một dòng trong `core::config::LEGS` (và `LEGS` của trang web)
+và một nhánh trong `app/src/bot.rs`.
 
 | Rust | Java |
 |---|---|
@@ -41,7 +42,7 @@ Dòng log của phần quản lý tài khoản vẫn là `AUTO NVHN: …` như J
 
 ## Kiểm chứng
 
-- **Server kịch bản** (`src/fake.rs`, `src/e2e.rs`, thời gian ảo): đi hết 0 → 23 từ nhân vật level 1; nhiệm vụ 12 theo
+- **Server kịch bản** (`app/src/fake.rs`, `app/src/e2e.rs`, thời gian ảo): đi hết 0 → 23 từ nhân vật level 1; nhiệm vụ 12 theo
   cả lối shop và lối farm (khoá exp, quà Okanechan, đá bị từ chối, nâng hụt); chết, rớt mạng, map ẩn, hộ tống Jaian; bốn
   cờ tắt không để lọt gói mua/bán/nâng/giftcode nào.
 - **Luật của server kịch bản suy ra từ code client**: số lượng, giá, câu chữ và lúc server đưa nhân vật ra khỏi map ẩn

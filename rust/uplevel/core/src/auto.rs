@@ -88,6 +88,11 @@ pub struct Client {
     pub spend_points: bool,
     /// In a map the character must not leave (hidden boss maps): no zone change, no death on purpose.
     pub hold_map: bool,
+    /// Hunting a Tà Thú (`Auto instanceof TaThu`): it lives in every fifth zone, and drops never
+    /// keep us from looking in the next one.
+    pub boss_zones: bool,
+    /// A character was left for tomorrow (daily limit): the account is not finished.
+    pub later: bool,
     next_char_update: Instant,
     last_food_log: u64,
     /// When to report a server-set position the way `Char.update()` does.
@@ -191,6 +196,8 @@ impl Client {
             mp_pct: None,
             spend_points: true,
             hold_map: false,
+            boss_zones: false,
+            later: false,
             next_char_update: Instant::now(),
             last_food_log: 0,
             pos_report_at: None,
@@ -223,6 +230,7 @@ impl Client {
         self.switching = true;
         self.game_ready = false;
         self.hold_map = false;
+        self.boss_zones = false;
         self.route_fails = 0;
         self.pick_id = -1;
         self.routing = false;
@@ -235,6 +243,11 @@ impl Client {
     /// Class this account takes at level 10: its own CSV column, else the common choice.
     pub fn phai(&self) -> i32 {
         self.acct.phai.unwrap_or(self.sh.opts.phai)
+    }
+
+    /// Parts of the road this account plays now (`config::LEGS` bits).
+    pub fn legs(&self) -> u8 {
+        self.stat.lock().unwrap().legs
     }
 
     /// Client clock in ms (stands in for `System.currentTimeMillis()`).
@@ -868,10 +881,10 @@ impl Client {
             cur = 0;
         }
         // Char.fieldFD: least crowded zone other than the current one.
-        let mut pick = -1;
+        let mut pick = if self.boss_zones { (cur / 5 + 1) * 5 % n } else { -1 };
         let mut best = -1;
         let mut z = (cur + 1) % n;
-        while z != cur {
+        while z != cur && !self.boss_zones {
             let load = self.g.zones[z as usize] as i32;
             if best == -1 || load < best {
                 pick = z;
@@ -888,6 +901,20 @@ impl Client {
         self.wait_map().await?;
         self.t_zone = self.now();
         self.sleep(20).await
+    }
+
+    /// `Auto.fieldAA(int zone)`: ask for one zone, through NPC 13. True once there.
+    pub async fn enter_zone(&mut self, zone: i32) -> Res<bool> {
+        if self.g.zone_id == zone {
+            return Ok(true);
+        }
+        if !self.npc_stand(13).await? {
+            return Ok(false);
+        }
+        svc::request_change_zone(&mut self.out, zone, -1);
+        self.wait_map().await?;
+        self.sleep(20).await?;
+        Ok(self.g.zone_id == zone)
     }
 
     // ------------------------------------------------------------------
@@ -1056,7 +1083,7 @@ impl Client {
                 Ok(Some(m))
             }
             None => {
-                if self.now() - self.t_attack > 1 && !self.has_pickable() {
+                if self.now() - self.t_attack > 1 && (self.boss_zones || !self.has_pickable()) {
                     // Char.fieldFB: nothing left to hit here → try another zone.
                     self.next_zone().await?;
                 }

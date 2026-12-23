@@ -31,10 +31,13 @@ pub struct RunCfg {
     pub stagger_ms: u64,
     /// Common class, 1..=6.
     pub phai: i32,
+    /// Common parts of the road, `config::LEGS` bits.
+    pub legs: u8,
     pub gift: bool,
     pub sell: bool,
     pub buy: bool,
     pub upgrade: bool,
+    pub token: bool,
     pub use_proxy: bool,
     pub proxy_use_local: bool,
     pub watchdog_secs: u64,
@@ -53,10 +56,12 @@ impl RunCfg {
             workers: o.workers,
             stagger_ms: o.stagger_ms,
             phai: o.phai,
+            legs: o.legs,
             gift: o.gift,
             sell: o.sell,
             buy: o.buy,
             upgrade: o.upgrade,
+            token: o.token,
             use_proxy: o.use_proxy,
             proxy_use_local: o.proxy_use_local,
             watchdog_secs: o.watchdog_secs,
@@ -70,14 +75,16 @@ impl RunCfg {
 
     pub fn encode(&self) -> String {
         format!(
-            "workers={}\nstagger_ms={}\nphai={}\ngift={}\nsell={}\nbuy={}\nupgrade={}\nuse_proxy={}\nproxy_use_local={}\nwatchdog_secs={}\nsched_enabled={}\nsched_start={}\nsched_hours={}\nsched_last={}\ndesired={}\n",
+            "workers={}\nstagger_ms={}\nphai={}\nlegs={}\ngift={}\nsell={}\nbuy={}\nupgrade={}\ntoken={}\nuse_proxy={}\nproxy_use_local={}\nwatchdog_secs={}\nsched_enabled={}\nsched_start={}\nsched_hours={}\nsched_last={}\ndesired={}\n",
             self.workers,
             self.stagger_ms,
             self.phai,
+            config::legs_key(self.legs),
             self.gift,
             self.sell,
             self.buy,
             self.upgrade,
+            self.token,
             self.use_proxy,
             self.proxy_use_local,
             self.watchdog_secs,
@@ -101,10 +108,12 @@ impl RunCfg {
                 "workers" => self.workers = num("Số luồng")?.min(100_000) as usize,
                 "stagger_ms" => self.stagger_ms = num("Giãn cách")?.min(600_000),
                 "phai" => self.phai = config::parse_phai(v, true).ok_or("Phái phải là kiem, tieu, kunai, cung, dao hoặc quat")?,
+                "legs" => self.legs = config::parse_legs(v).ok_or("Phải tích ít nhất một chặng")?,
                 "gift" => self.gift = b(v),
                 "sell" => self.sell = b(v),
                 "buy" => self.buy = b(v),
                 "upgrade" => self.upgrade = b(v),
+                "token" => self.token = b(v),
                 "use_proxy" => self.use_proxy = b(v),
                 "proxy_use_local" => self.proxy_use_local = b(v),
                 "watchdog_secs" => self.watchdog_secs = num("Watchdog")?.min(86_400),
@@ -292,6 +301,10 @@ impl Ctl {
         // The same username twice would be two sessions on one account.
         let mut seen = std::collections::HashSet::new();
         accounts.retain(|a| seen.insert(a.username.clone()));
+        let own = hub::load_legs(&self.base.run_dir);
+        for a in accounts.iter_mut() {
+            a.legs = own.get(&a.username).copied();
+        }
         self.accounts = accounts;
         self.stats = self
             .accounts
@@ -303,7 +316,9 @@ impl Ctl {
                     let mut s = st.lock().unwrap();
                     s.chars = hub::load_chars(&dir);
                     s.phai = a.phai.unwrap_or(self.cfg.phai);
-                    if dir.join("worker.done").is_file() {
+                    s.legs = a.legs.unwrap_or(self.cfg.legs);
+                    s.own_legs = a.legs.is_some();
+                    if hub::is_done(&dir, s.legs) {
                         s.phase = Phase::Done;
                     }
                 }
@@ -351,6 +366,7 @@ impl Ctl {
         opts.sell = self.cfg.sell;
         opts.buy = self.cfg.buy;
         opts.upgrade = self.cfg.upgrade;
+        opts.token = self.cfg.token;
         // Unreadable = nothing is sold from the list, as in Java.
         let del_ids = std::fs::read_to_string(opts.root.join("delllllllllll.txt"))
             .map_err(|e| e.to_string())
@@ -364,6 +380,46 @@ impl Ctl {
             del_ids,
             opts,
         })
+    }
+
+    /// Tell every account which parts of the road it plays. A finished one with a new part ticked
+    /// is no longer finished (and the other way round).
+    pub fn apply_legs(&mut self) {
+        for i in 0..self.accounts.len() {
+            let own = self.accounts[i].legs;
+            let legs = own.unwrap_or(self.cfg.legs);
+            let done = hub::is_done(&self.dir_of(i), legs);
+            let mut s = self.stats[i].lock().unwrap();
+            if (s.legs, s.own_legs) == (legs, own.is_some()) {
+                continue;
+            }
+            (s.legs, s.own_legs) = (legs, own.is_some());
+            match s.phase {
+                Phase::Done if !done => s.phase = Phase::Idle,
+                Phase::Idle | Phase::Stopped if done => s.phase = Phase::Done,
+                _ => {}
+            }
+            s.rev = hub::next_rev();
+        }
+    }
+
+    /// The ticks of some accounts; `None` = back to the common ones.
+    pub fn set_legs(&mut self, idx: &[usize], legs: Option<u8>) -> Result<(), String> {
+        // Names that left the account file keep their ticks: they may come back.
+        let mut all = hub::load_legs(&self.base.run_dir);
+        for &i in idx {
+            let u = self.accounts[i].username.clone();
+            match legs {
+                Some(v) => all.insert(u, v),
+                None => all.remove(&u),
+            };
+        }
+        hub::save_legs(&self.base.run_dir, &all).map_err(|e| format!("không ghi được legs.txt: {}", e))?;
+        for &i in idx {
+            self.accounts[i].legs = legs;
+        }
+        self.apply_legs();
+        Ok(())
     }
 
     /// Stop every worker now. Accounts that were playing or waiting become "stopped".
@@ -666,11 +722,12 @@ fn enqueue(h: &Handle, only: Option<Vec<usize>>, kind: &str) -> Result<String, S
             c.run_kind = kind.to_string();
         }
         let msg = format!(
-            "{}: {} tài khoản vào hàng chờ, {} luồng, giãn {} ms, phái chung={}, giftcode={}, bán đồ={}, mua đồ={}, nâng cấp={}. {}",
+            "{}: {} tài khoản vào hàng chờ, {} luồng, giãn {} ms, chặng chung={}, phái chung={}, giftcode={}, bán đồ={}, mua đồ={}, nâng cấp={}. {}",
             kind,
             added,
             c.lanes.iter().filter(|l| l.alive).count(),
             stagger,
+            config::legs_name(c.cfg.legs),
             config::phai_name(c.cfg.phai),
             c.cfg.gift,
             c.cfg.sell,
@@ -815,6 +872,8 @@ mod tests {
         c.sched_start = "06:30".into();
         c.sched_hours = 2;
         c.phai = 4;
+        c.legs = 3;
+        c.token = false;
         c.sell = false;
         c.upgrade = false;
         let text = c.encode();
@@ -825,6 +884,7 @@ mod tests {
         assert!(d.apply([("sched_hours", "0")].into_iter()).is_err());
         assert!(d.apply([("workers", "-1")].into_iter()).is_err());
         assert!(d.apply([("phai", "9")].into_iter()).is_err());
+        assert!(d.apply([("legs", "")].into_iter()).is_err());
         assert!(d.apply([("unknown", "x")].into_iter()).is_ok());
         assert_eq!(c, d);
     }

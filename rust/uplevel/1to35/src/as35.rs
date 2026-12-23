@@ -4,7 +4,7 @@
 use core_::auto::{Client, Res};
 use core_::quest::ANY;
 use core_::svc;
-use core_::upkeep::affordable;
+use core_::upkeep::Upkeep;
 
 use crate::bot::Bot;
 
@@ -16,7 +16,6 @@ const DOOR: (i32, i32, i32) = (35, 1861, 432);
 const WATER: (i32, i32, i32) = (63, 1885, 336);
 const AXE: i32 = 221;
 const MAP_SCROLL: i32 = 232;
-const MP_POTION: i32 = 20;
 
 const LABELS: [&str; 6] = ["BaRei26", "BaRei27", "BaRei29", "Matsurugi30", "Matsurugi32", "Matsurugi35"];
 
@@ -32,9 +31,6 @@ pub struct As35 {
     last_map: i32,
     /// Task 22: keys so far, since when.
     keys: (i32, u64),
-    potion_fails: u32,
-    potion_retry: u64,
-    potion_cap: i32,
 }
 
 /// First item whose name contains `part` (`As35.itemIdByName`).
@@ -68,13 +64,7 @@ impl Bot {
         }
         self.t35.learn_hidden(c, t);
         c.hold_map = matches!(t, 20 | 23) && c.g.map_id == self.t35.hidden;
-        if self.up.mushroom(c, 0).await?
-            || self.up.hat(c).await?
-            || self.up.food(c).await?
-            || self.up.books(c).await?
-            || self.up.clean_bag(c).await?
-            || self.up.gear(c).await?
-        {
+        if self.up.round(c).await? {
             return Ok(());
         }
         let Some(m) = c.g.main.clone() else {
@@ -108,7 +98,7 @@ impl Bot {
             (21, 1) => c.grind(51, 30, -1).await,
             (21, 2) => c.grind(34, 31, -1).await,
             (22, 1) => self.t35.collect_keys(c, m.count).await,
-            (23, 1) => self.t35.door(c).await,
+            (23, 1) => self.t35.door(c, &mut self.up).await,
             _ => {
                 if c.every("no-logic", 10_000) {
                     lg!(c.log, "UPLEVEL35 NV{} bước {} chưa có logic: {:?}", t, m.index, m.subs);
@@ -212,7 +202,7 @@ impl As35 {
 
     /// Task 23: open the door of map 35 with Matsurugi's key, kill everything behind it, take
     /// the map scroll.
-    async fn door(&mut self, c: &mut Client) -> Res<()> {
+    async fn door(&mut self, c: &mut Client, up: &mut Upkeep) -> Res<()> {
         if c.g.map_id == self.hidden {
             self.sip(c);
             return match c.ground(|id, _, typ| id == MAP_SCROLL || typ == 25) {
@@ -234,7 +224,7 @@ impl As35 {
             }
             return Ok(());
         };
-        if !self.stock(c).await? || !c.travel(DOOR.0).await? {
+        if !up.stock(c, 32).await? || !c.travel(DOOR.0).await? {
             return Ok(());
         }
         if !c.near(DOOR.1, DOOR.2, 12) {
@@ -263,61 +253,6 @@ impl As35 {
         {
             lg!(c.log, "HPPOT hết bình trong map ẩn hp={}/{}, đánh tiếp (không rời map)", c.g.hp, c.g.max_hp);
         }
-    }
-
-    /// 100 HP and 50 MP potions of level 30 from the fishing village (map 32), before the door.
-    /// True = go on: stocked, or not worth trying again now.
-    async fn stock(&mut self, c: &mut Client) -> Res<bool> {
-        let count = |c: &Client, typ: i8| -> i32 {
-            let lv30 = |i: usize| c.g.bag_tpl(i).filter(|(_, t)| t.typ == typ && t.level == 30).map(|(i, _)| i.qty.max(1));
-            (0..c.g.bag.len()).filter_map(lv30).sum()
-        };
-        let (hp, mp) = (count(c, 16), count(c, 17));
-        if (hp >= 50 && mp >= 25) || !c.sh.opts.buy {
-            return Ok(true);
-        }
-        if c.now() < self.potion_retry {
-            return Ok(self.potion_fails >= 3);
-        }
-        if self.potion_fails >= 3 {
-            self.potion_fails = 0;
-        }
-        if affordable(c.g.yen, 500, 10) < 10 {
-            lg!(c.log, "HPPOT không đủ yên mua bình lv30 (yên={}), kho HP={} MP={} -> đánh luôn, 600s sau xem lại", c.g.yen, hp, mp);
-            self.potion_fails = 3;
-            self.potion_retry = c.now() + 600_000;
-            return Ok(true);
-        }
-        if !c.travel(32).await? {
-            return Ok(false);
-        }
-        if self.potion_cap == 0 {
-            self.potion_cap = 50;
-        }
-        let lv = c.g.level;
-        let mut ok = true;
-        if hp < 50 {
-            let rank = |_: i16, t: &core_::data::ItemT| {
-                (t.typ == 16 && t.level as i32 <= lv).then_some(if t.level == 30 { 1000 } else { t.level as i32 })
-            };
-            ok &= c.buy_potions((100 - hp).min(self.potion_cap), rank).await?.is_some();
-        }
-        if mp < 25 {
-            let rank = |id: i16, t: &core_::data::ItemT| {
-                (id as i32 == MP_POTION || (t.typ == 17 && t.level == 30)).then_some((id as i32 == MP_POTION) as i32)
-            };
-            ok &= c.buy_potions((50 - mp).min(self.potion_cap), rank).await?.is_some();
-        }
-        if ok {
-            self.potion_fails = 0;
-        } else {
-            self.potion_fails += 1;
-            self.potion_cap = (self.potion_cap / 2).max(10);
-            let wait = if self.potion_fails >= 3 { 600_000 } else { 30_000 };
-            self.potion_retry = c.now() + wait;
-            lg!(c.log, "HPPOT mua lỗi lần {}/3 -> thử lại sau {}s", self.potion_fails, wait / 1000);
-        }
-        Ok(false)
     }
 }
 

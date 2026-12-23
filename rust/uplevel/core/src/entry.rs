@@ -12,8 +12,9 @@ fn rust_instance_running(bin: &str, run_dir: &std::path::Path) -> Option<String>
         return None;
     }
     let cmd = std::fs::read(format!("/proc/{}/cmdline", pid)).ok()?;
-    let cmd = String::from_utf8_lossy(&cmd).replace('\0', " ");
-    if cmd.contains(bin) {
+    let exe = cmd.split(|b| *b == 0).next().unwrap_or_default();
+    // The exact name: the Java native workers are called nso-uplevel49to6x and the like.
+    if std::path::Path::new(&*String::from_utf8_lossy(exe)).file_name().is_some_and(|n| n == bin) {
         Some(format!("pid {}", pid))
     } else {
         None
@@ -54,13 +55,14 @@ pub fn main<F: Feature>(app: &'static App) {
             std::process::exit(2);
         }
         println!(
-            "{} {} (Rust): server {}:{}, luồng {}, giãn {} ms, phái chung={}, giftcode={}, bán={}, mua={}, nâng cấp={}, proxy={}",
+            "{} {} (Rust): server {}:{}, luồng {}, giãn {} ms, chặng={}, phái chung={}, giftcode={}, bán={}, mua={}, nâng cấp={}, proxy={}",
             logx::date_time(),
             app.title,
             host,
             port,
             if opts.workers == 0 { "mỗi account một luồng".to_string() } else { opts.workers.to_string() },
             opts.stagger_ms,
+            config::legs_name(opts.legs),
             config::phai_name(opts.phai),
             opts.gift,
             opts.sell,

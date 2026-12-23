@@ -67,6 +67,10 @@ pub struct AcctStat {
     pub proxy: String,
     /// Class this account takes at task 9 (1..=6).
     pub phai: i32,
+    /// Parts of the road this account plays (`config::LEGS` bits), and whether they are its own
+    /// choice. Read by the bot at every step, so a tick on the dashboard counts at once.
+    pub legs: u8,
+    pub own_legs: bool,
     pub chars: Vec<CharStat>,
     /// Character being played, as an index into `chars`.
     pub cur: Option<usize>,
@@ -123,6 +127,8 @@ pub fn new_stat(username: &str) -> Stat {
         lane_len: 0,
         proxy: String::new(),
         phai: 0,
+        legs: 0,
+        own_legs: false,
         chars: Vec::new(),
         cur: None,
         level: 0,
@@ -218,6 +224,33 @@ pub fn save_chars(dir: &Path, chars: &[CharStat]) {
     }
 }
 
+/// `worker.done`: the account is finished for these parts of the road.
+pub fn mark_done(dir: &Path, legs: u8) -> std::io::Result<()> {
+    std::fs::write(dir.join("worker.done"), format!("completed legs={}\n", legs))
+}
+
+/// The marker covers every part in `legs`.
+pub fn is_done(dir: &Path, legs: u8) -> bool {
+    let text = std::fs::read_to_string(dir.join("worker.done")).unwrap_or_default();
+    let done: u8 = text.trim().strip_prefix("completed legs=").and_then(|v| v.parse().ok()).unwrap_or(0);
+    legs != 0 && done & legs == legs
+}
+
+/// Parts of the road ticked per account, `<run-dir>/legs.txt`: `username<TAB>1to35,35to49`.
+pub fn load_legs(run_dir: &Path) -> std::collections::HashMap<String, u8> {
+    let text = std::fs::read_to_string(run_dir.join("legs.txt")).unwrap_or_default();
+    text.lines().filter_map(|l| l.split_once('\t')).filter_map(|(u, v)| Some((u.to_string(), crate::config::parse_legs(v)?))).collect()
+}
+
+pub fn save_legs(run_dir: &Path, legs: &std::collections::HashMap<String, u8>) -> std::io::Result<()> {
+    let mut lines: Vec<String> = legs.iter().map(|(u, v)| format!("{}\t{}\n", clean(u), crate::config::legs_key(*v))).collect();
+    lines.sort();
+    std::fs::create_dir_all(run_dir)?;
+    let tmp = run_dir.join("legs.txt.tmp");
+    std::fs::write(&tmp, lines.concat())?;
+    std::fs::rename(&tmp, run_dir.join("legs.txt"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -228,6 +261,22 @@ mod tests {
         let t = 1_797_094_799;
         assert_eq!(game_day_of(t) + 1, game_day_of(t + 1));
         assert_eq!(game_day_of(t - 86_399), game_day_of(t));
+    }
+
+    #[test]
+    fn done_marker_and_legs_file() {
+        let d = std::env::temp_dir().join(format!("nso-upl-legs-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        assert!(!is_done(&d, 1));
+        mark_done(&d, 1).unwrap();
+        // Ticking the next part makes the account unfinished again; unticking the first does not.
+        assert!(is_done(&d, 1) && !is_done(&d, 3) && !is_done(&d, 2));
+        mark_done(&d, 3).unwrap();
+        assert!(is_done(&d, 1) && is_done(&d, 2) && is_done(&d, 3));
+        let m = std::collections::HashMap::from([("a b".to_string(), 3u8), ("c".to_string(), 2)]);
+        save_legs(&d, &m).unwrap();
+        assert_eq!(load_legs(&d), m);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

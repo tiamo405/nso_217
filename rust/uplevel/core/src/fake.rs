@@ -3,7 +3,7 @@
 /// The four data blobs as the server sent them: a Rust bot's cache, else the Java RMS cache.
 pub fn load_blobs(root: &std::path::Path) -> Option<[Vec<u8>; 4]> {
     let find = |kind: &str| -> Option<Vec<u8>> {
-        let dirs = ["rust/uplevel/run/1to35/cache", "rust/nvhn/run/cache"].map(|d| std::fs::read_dir(root.join(d)));
+        let dirs = ["rust/uplevel/run/uplevel/cache", "rust/uplevel/run/1to35/cache", "rust/nvhn/run/cache"].map(|d| std::fs::read_dir(root.join(d)));
         for e in dirs.into_iter().flatten().flatten().flatten() {
             let n = e.file_name().to_string_lossy().to_string();
             if n.starts_with(&format!("{}-v", kind)) && n.ends_with(".bin") {

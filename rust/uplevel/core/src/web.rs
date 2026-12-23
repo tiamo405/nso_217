@@ -260,14 +260,16 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
     let next = runner::next_scheduled(g, now).map(|t| t.to_string()).unwrap_or_else(|| "null".into());
     let _ = write!(
         o,
-        "\"cfg\":{{\"workers\":{},\"stagger_ms\":{},\"phai\":{},\"gift\":{},\"sell\":{},\"buy\":{},\"upgrade\":{},\"use_proxy\":{},\"proxy_use_local\":{},\"watchdog_secs\":{},\"sched_enabled\":{},\"sched_start\":{},\"sched_hours\":{},\"sched_last\":{},\"next_run\":{},\"desired\":{}}},",
+        "\"cfg\":{{\"workers\":{},\"stagger_ms\":{},\"phai\":{},\"legs\":{},\"gift\":{},\"sell\":{},\"buy\":{},\"upgrade\":{},\"token\":{},\"use_proxy\":{},\"proxy_use_local\":{},\"watchdog_secs\":{},\"sched_enabled\":{},\"sched_start\":{},\"sched_hours\":{},\"sched_last\":{},\"next_run\":{},\"desired\":{}}},",
         g.workers,
         g.stagger_ms,
         g.phai,
+        g.legs,
         g.gift,
         g.sell,
         g.buy,
         g.upgrade,
+        g.token,
         g.use_proxy,
         g.proxy_use_local,
         g.watchdog_secs,
@@ -317,7 +319,7 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
         let (pc, pm) = s.progress.unwrap_or((-1, -1));
         let _ = write!(
             o,
-            "{{\"i\":{},\"u\":{},\"ph\":\"{}\",\"lane\":{},\"lp\":{},\"ll\":{},\"px\":{},\"cls\":{},\"cur\":{},\"lv\":{},\"xp\":{},\"xpn\":{},\"map\":{},\"mapn\":{},\"zone\":{},\"task\":{},\"step\":{},\"obj\":{},\"stage\":{},\"pc\":{},\"pm\":{},\"hp\":{},\"mhp\":{},\"bf\":{},\"bt\":{},\"yen\":{},\"xu\":{},\"lg\":{},\"ev\":{},\"evt\":{},\"seen\":{},\"prog\":{},\"t0\":{},\"t1\":{},\"dc\":{},\"lf\":{},\"le\":{},\"chars\":[",
+            "{{\"i\":{},\"u\":{},\"ph\":\"{}\",\"lane\":{},\"lp\":{},\"ll\":{},\"px\":{},\"cls\":{},\"legs\":{},\"own\":{},\"cur\":{},\"lv\":{},\"xp\":{},\"xpn\":{},\"map\":{},\"mapn\":{},\"zone\":{},\"task\":{},\"step\":{},\"obj\":{},\"stage\":{},\"pc\":{},\"pm\":{},\"hp\":{},\"mhp\":{},\"bf\":{},\"bt\":{},\"yen\":{},\"xu\":{},\"lg\":{},\"ev\":{},\"evt\":{},\"seen\":{},\"prog\":{},\"t0\":{},\"t1\":{},\"dc\":{},\"lf\":{},\"le\":{},\"chars\":[",
             i,
             js(&s.username),
             s.phase.key(),
@@ -326,6 +328,8 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
             s.lane_len,
             js(&s.proxy),
             s.phai,
+            s.legs,
+            s.own_legs,
             s.cur.map(|v| v as i64).unwrap_or(-1),
             s.level,
             s.exp,
@@ -562,6 +566,29 @@ async fn route(h: &Handle, ws: &std::rc::Rc<std::cell::RefCell<WebState>>, req: 
                 j(err_json("op phải là start, stop hoặc restart"))
             }
         }
+        ("POST", "/api/legs") => {
+            let form = parse_pairs(&String::from_utf8_lossy(&req.body));
+            let get = |k: &str| form.iter().find(|(a, _)| a == k).map(|(_, v)| v.as_str()).unwrap_or("");
+            let mut c = h.borrow_mut();
+            let idx: Vec<usize> = get("u").split(',').filter_map(|u| c.index_of(u.trim())).collect();
+            if idx.is_empty() {
+                return j(err_json("không có tài khoản nào được chọn"));
+            }
+            let legs = match get("legs") {
+                "common" => None,
+                v => match config::parse_legs(v) {
+                    Some(l) => Some(l),
+                    None => return j(err_json("Phải tích ít nhất một chặng")),
+                },
+            };
+            if let Err(e) = c.set_legs(&idx, legs) {
+                return j(err_json(&e));
+            }
+            let what = legs.map(config::legs_name).unwrap_or("theo cấu hình chung".into());
+            let msg = format!("Chặng của {} tài khoản: {}", idx.len(), what);
+            c.say(msg.clone());
+            j(ok_json(&msg))
+        }
         ("POST", "/api/config") => {
             let form = parse_pairs(&String::from_utf8_lossy(&req.body));
             let mut c = h.borrow_mut();
@@ -587,6 +614,7 @@ async fn route(h: &Handle, ws: &std::rc::Rc<std::cell::RefCell<WebState>>, req: 
                     s.rev = hub::next_rev();
                 }
             }
+            c.apply_legs();
             if layout_changed {
                 // Show the new split right away; proxies are probed at the next start.
                 let valid: Vec<usize> = if c.cfg.use_proxy { c.proxies.iter().enumerate().filter(|(_, p)| p.ok).map(|(i, _)| i).collect() } else { Vec::new() };

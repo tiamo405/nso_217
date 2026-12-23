@@ -311,6 +311,8 @@ pub struct Game {
     /// Texts of the last -24/-26 messages, numbered: read them with `msgs_since`.
     pub msgs: Vec<(u32, String)>,
     msg_seq: u32,
+    /// Last words of an NPC (cmd 38), until someone takes them.
+    pub npc_said: Option<(i32, String)>,
 }
 
 /// Which frames are parsed at all. Everything else is skipped by the codec.
@@ -422,6 +424,7 @@ impl Game {
             mails: Vec::new(),
             msgs: Vec::new(),
             msg_seq: 0,
+            npc_said: None,
         }
     }
 
@@ -1596,7 +1599,9 @@ impl Game {
                 // NPC talk, only from the focused NPC (1549-1637).
                 let tpl = r.i16()?;
                 if self.npc_focus.and_then(|i| self.npcs.get(i)).map(|n| n.tpl as i16 == tpl).unwrap_or(false) {
-                    self.events.push(Ev::NpcChat { tpl, text: r.utf()? });
+                    let text = r.utf()?;
+                    self.npc_said = Some((tpl as i32, text.clone()));
+                    self.events.push(Ev::NpcChat { tpl, text });
                     self.sig |= SIG_ANY;
                 }
             }

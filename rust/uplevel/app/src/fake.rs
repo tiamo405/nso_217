@@ -1,4 +1,4 @@
-//! Scripted local game server: one small world that plays main tasks 0–23 for any account, so
+//! Scripted local game server: one small world that plays main tasks 0–32 for any account, so
 //! that the whole road can be walked in a test (virtual time) or watched on the dashboard
 //! (`--fake-server PORT`, with `NSO_SERVER=127.0.0.1:PORT` for the bot).
 //!
@@ -8,7 +8,8 @@
 //! Account names pick the starting point: `t12` starts at task 12, `t09x12` also ends when
 //! task 12 comes, anything else starts from nothing. A trailing `f` = the gift code was used
 //! before (task 12 has to be farmed); `b` = the same with xu to buy the pieces, `p` = with xu
-//! for one piece only.
+//! for one piece only; `d` = Rikudou has one daily task left today (task 30); `k` = owns the token
+//! that ends task 29.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -28,7 +29,15 @@ use core_::tilemap::MapStore;
 const TILE: i8 = 1;
 const HP: i32 = 1000;
 const WEAPON: [i32; 7] = [194, 94, 114, 99, 109, 105, 119];
-const START_LEVEL: [i32; 24] = [1, 1, 2, 3, 3, 4, 5, 6, 7, 8, 10, 10, 11, 13, 14, 16, 18, 20, 25, 26, 27, 29, 30, 32];
+#[rustfmt::skip]
+const START_LEVEL: [i32; 33] = [
+    1, 1, 2, 3, 3, 4, 5, 6, 7, 8, 10, 10, 11, 13, 14, 16, 18, 20, 25, 26, 27, 29, 30, 32,
+    34, 36, 37, 38, 40, 42, 44, 46, 48];
+/// Where task 24's map (item 234) has to be used, and where task 32's rod.
+const TREASURE: (i32, i32, i32) = (66, 899, 360);
+const FALLS: (i32, i32, i32) = (38, 180, 360);
+/// The Tà Thú of task 30 waits in this zone of map 15.
+const BOSS_ZONE: i32 = 10;
 
 /// What moves the current step on.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -53,6 +62,13 @@ enum Need {
     Duel(i32, i32),
     Escort,
     Water,
+    Treasure,
+    /// Bodies of fire bats, each frozen with a crystal.
+    Bats,
+    Elite,
+    Daily,
+    Boss,
+    Fish,
     HandIn,
 }
 
@@ -91,6 +107,11 @@ pub struct Hero {
     pub upgrades: u32,
     pub deaths: u32,
     kills: i32,
+    /// Uses of the treasure map and the rod in the right place.
+    tries: i32,
+    /// Rikudou's orders: daily task and Tà Thú, kills so far.
+    orders: [Option<i32>; 2],
+    dailies: i32,
     /// Everything the client sent: login number, cmd, payload.
     pub sent: Vec<(u32, i8, Vec<u8>)>,
     pub logins: u32,
@@ -113,6 +134,8 @@ struct Mob {
     x: i32,
     hits: i32,
     alive: bool,
+    /// 0 normal, 1 elite, 3 boss.
+    rank: i32,
 }
 
 struct Conn {
@@ -166,10 +189,10 @@ impl Fake {
 
     fn hero(&self, user: &str) -> Hero {
         let n = self.heroes.borrow().len() as i32;
-        let num = |s: &str| s.get(..2).and_then(|v| v.parse::<i32>().ok()).filter(|t| (0..24).contains(t));
+        let num = |s: &str| s.get(..2).and_then(|v| v.parse::<i32>().ok()).filter(|t| (0..33).contains(t));
         let rest = user.strip_prefix('t').unwrap_or("");
         let task = num(rest).unwrap_or(0);
-        let end = rest.get(2..).and_then(|r| r.strip_prefix('x')).and_then(num).unwrap_or(24);
+        let end = rest.get(2..).and_then(|r| r.strip_prefix('x')).and_then(num).unwrap_or(33);
         let farm = user.starts_with('t') && user.ends_with(['f', 'b', 'p']);
         let level = if farm { 16 } else { START_LEVEL[task as usize] };
         let class = if task > 9 { task % 6 + 1 } else { 0 };
@@ -200,9 +223,15 @@ impl Fake {
             upgrades: 0,
             deaths: 0,
             kills: 0,
+            tries: 0,
+            orders: [None; 2],
+            dailies: if user.ends_with('d') { 1 } else { 20 },
             sent: Vec::new(),
             logins: 0,
         };
+        if user.ends_with('k') {
+            h.bag[0] = Some(Thing { tpl: 663, up: 0, qty: 2 });
+        }
         if class > 0 {
             let t = self.d.classes[class as usize].tpls[0] as usize;
             h.skills.push(self.d.skill_tpls[t].skills[1] as i32);
@@ -247,14 +276,25 @@ fn need(h: &Hero, d: &GameData) -> Option<Need> {
         (15, _) => Menu(npc),
         (16, _) => Kill(22 + k),
         (17, _) => Escort,
-        (_, 0) => LevelTalk([26, 27, 29, 30, 32, 34][h.task as usize - 18]),
+        (_, 0) => LevelTalk([26, 27, 29, 30, 32, 34, 35, 37, 38, 39, 41, 43, 45, 47, 49][h.task as usize - 18]),
         (18, 1) => Loot(216, 26),
         (18, _) => Loot(217, 27),
         (19, _) => Water,
         (20, _) => Loot(221, 69),
         (21, _) => Kill(29 + k),
         (22, _) => Loot(230, 33),
-        _ => Loot(232, 33),
+        (23, _) => Loot(232, 33),
+        (24, _) => Treasure,
+        (25, _) => Kill(36 + k),
+        (26, _) => Loot(236, -1),
+        (27, _) => Bats,
+        (28, _) => Kill(41 + k),
+        (29, _) => Elite,
+        (30, 1) => Daily,
+        (30, _) => Boss,
+        (31, 1) => Loot(264, 47),
+        (31, _) => Loot(265, 48),
+        _ => Fish,
     })
 }
 
@@ -277,6 +317,13 @@ fn mobs_of(map: i32) -> &'static [i32] {
         35 => &[33],
         74 => &[31, 69],
         78 => &[33],
+        13 => &[37],
+        52 => &[38],
+        64 => &[39, 40],
+        14 => &[41, 42],
+        15 => &[43, 44],
+        16 => &[47],
+        68 => &[48],
         0 | 56 | 73 => &[],
         _ => &[8],
     }
@@ -284,9 +331,9 @@ fn mobs_of(map: i32) -> &'static [i32] {
 
 fn npcs_of(map: i32) -> Vec<i32> {
     let mut v = match map {
-        1 => vec![9, 0, 1, 2, 3, 4, 5, 8],
-        72 => vec![10, 0, 1, 2, 3, 4, 5, 8, 30],
-        27 => vec![11, 0, 1, 2, 3, 4, 5, 8],
+        1 => vec![9, 0, 1, 2, 3, 4, 5, 8, 25],
+        72 => vec![10, 0, 1, 2, 3, 4, 5, 8, 30, 25],
+        27 => vec![11, 0, 1, 2, 3, 4, 5, 8, 25],
         56 => vec![10],
         0 => vec![11],
         73 => vec![9],
@@ -300,6 +347,8 @@ fn npcs_of(map: i32) -> Vec<i32> {
     match map {
         32 => v.extend([16, 18]),
         48 => v.push(23),
+        10 => v.push(19),
+        38 => v.push(20),
         _ => {}
     }
     if !matches!(map, 0 | 56 | 73 | 74 | 78) {
@@ -347,6 +396,13 @@ impl Conn {
     async fn say(&mut self, text: &str) {
         self.send(|o| {
             o.begin(-24).utf(text);
+        })
+        .await;
+    }
+
+    async fn talk(&mut self, npc: i32, text: &str) {
+        self.send(|o| {
+            o.begin(38).short(npc).utf(text);
         })
         .await;
     }
@@ -468,7 +524,7 @@ impl Conn {
     async fn progress(&mut self) {
         self.h.count += 1;
         let c = self.h.count;
-        if c >= if matches!(self.h.task, 20 | 23) { 1 } else { 2 } {
+        if c >= if matches!((self.h.task, self.h.step), (20 | 23 | 24 | 32, _) | (30, Some(2))) { 1 } else { 2 } {
             return self.advance().await;
         }
         self.send(|o| {
@@ -503,6 +559,15 @@ impl Conn {
                     19 => {
                         self.give(220, 5).await;
                     }
+                    24 => {
+                        self.give(234, 1).await;
+                    }
+                    27 => {
+                        self.give(237, 3).await;
+                    }
+                    32 => {
+                        self.give(266, 1).await;
+                    }
                     _ => {}
                 }
                 self.show_task().await;
@@ -522,7 +587,7 @@ impl Conn {
                 })
                 .await;
                 if self.h.task >= self.h.end {
-                    self.h.task = 24;
+                    self.h.task = 33;
                     self.me(115).await;
                 }
             }
@@ -612,11 +677,28 @@ impl Conn {
         self.npcs = tpls.iter().enumerate().map(|(k, t)| (*t, at(k, tpls.len()))).collect();
         let kinds = mobs_of(map);
         let n = if kinds.is_empty() { 0 } else { 6 };
-        self.mobs = (0..n).map(|k| Mob { tpl: kinds[k % kinds.len()], x: at(k, n), hits: 0, alive: true }).collect();
+        self.mobs = (0..n)
+            .map(|k| {
+                let tpl = kinds[k % kinds.len()];
+                let rank = match (tpl, self.need()) {
+                    (69, _) => 3,
+                    // Neither shows up in the zone one arrives in.
+                    (44, Some(Need::Elite)) if k == 1 && zone > 0 => 1,
+                    (43, Some(Need::Boss)) if k == 0 && zone == BOSS_ZONE => 3,
+                    _ => 0,
+                };
+                Mob { tpl, x: at(k, n), hits: 0, alive: true, rank }
+            })
+            .collect();
         self.ground.clear();
         if map == 29 && self.need() == Some(Need::Loot(212, -1)) {
             self.next_id += 1;
             self.ground.push((self.next_id, 212));
+        }
+        // One crystal in every zone, back when one comes back.
+        if map == 64 && self.need() == Some(Need::Loot(236, -1)) {
+            self.next_id += 1;
+            self.ground.push((self.next_id, 236));
         }
         self.pos = (at(0, 1), l.y);
         let gates = BZ[map as usize].len().min(4);
@@ -631,10 +713,9 @@ impl Conn {
         }
         o.byte(n as i32);
         for m in &self.mobs {
-            let boss = m.tpl == 69;
             let hp = self.f.d.mobs[m.tpl as usize].hp;
             o.bool(false).bool(false).bool(false).bool(false).bool(false);
-            o.short(m.tpl).byte(0).int(hp).byte(10).int(hp).short(m.x).short(l.y).byte(5).byte(if boss { 3 } else { 0 }).bool(boss);
+            o.short(m.tpl).byte(0).int(hp).byte(10).int(hp).short(m.x).short(l.y).byte(5).byte(m.rank).bool(m.rank == 3);
         }
         o.byte(0).byte(npcs.len() as i32);
         for (tpl, x) in npcs {
@@ -675,7 +756,7 @@ impl Conn {
         for &id in ids {
             let Some(m) = self.mobs.get_mut(id as usize).filter(|m| m.alive) else { continue };
             m.hits += 1;
-            let (tpl, x, dead) = (m.tpl, m.x, m.hits >= 2);
+            let (tpl, x, rank, dead) = (m.tpl, m.x, m.rank, m.hits >= 2);
             let hp = self.f.d.mobs[tpl as usize].hp;
             if !dead {
                 self.send(|o| {
@@ -687,6 +768,7 @@ impl Conn {
             self.h.kills += 1;
             let drop = match self.need() {
                 Some(Need::Loot(item, from)) if from == tpl && (self.h.map == 78 || item != 232) => item,
+                Some(Need::Bats) if tpl == 41 => 238,
                 // Farming for task 12, else yên and now and then something to wear.
                 _ if self.h.map == 39 => [1, 174, 124, 1][self.h.kills as usize % 4],
                 _ if self.h.kills % 3 == 0 => self.gear(),
@@ -703,12 +785,12 @@ impl Conn {
                 o.begin(-4).byte(id as i32).int(hp).bool(false).short(item).short(drop).short(x).short(y);
                 if back {
                     o.end();
-                    o.begin(-5).byte(id as i32).byte(0).byte(0).int(hp);
+                    o.begin(-5).byte(id as i32).byte(0).byte(rank).int(hp);
                 }
             })
             .await;
             // Levels keep pace with the quest: what the next task starts at.
-            let cap = START_LEVEL.get(self.h.task as usize + 1).copied().unwrap_or(35).max(10) + 1;
+            let cap = START_LEVEL.get(self.h.task as usize + 1).copied().unwrap_or(49).max(10) + 1;
             if !self.h.locked && self.h.level < cap {
                 let gain = (self.f.d.exp_sum(self.h.level) - self.f.d.exp_sum(self.h.level - 1)) / 2 + 1;
                 self.h.exp += gain;
@@ -720,7 +802,17 @@ impl Conn {
                 .await;
             }
             self.level_step().await;
-            if matches!(self.need(), Some(Need::Kill(k)) if k == tpl || k == -1) {
+            for (k, wants) in [(0, tpl == 44), (1, tpl == 43 && rank == 3)] {
+                if let Some(n) = self.h.orders[k].as_mut().filter(|_| wants && self.h.map == 15) {
+                    *n += 1;
+                    let n = *n;
+                    self.send(|o| {
+                        o.begin(97).byte(k as i32).int(n);
+                    })
+                    .await;
+                }
+            }
+            if self.need() == Some(Need::Elite) && rank == 1 || matches!(self.need(), Some(Need::Kill(k)) if k == tpl || k == -1) {
                 self.progress().await;
             }
         }
@@ -782,6 +874,39 @@ impl Conn {
                     self.take(i, 1).await;
                     self.enter(78, 0).await;
                 }
+            }
+            (234, _) if self.need() == Some(Need::Treasure) => {
+                // Not consumed; bites at the second try in the right place.
+                let near = (self.pos.0 - TREASURE.1).abs() <= 16 && (self.pos.1 - TREASURE.2).abs() <= 16;
+                if self.h.map != TREASURE.0 || !near {
+                    return self.say(&format!("Hãy đến tọa độ {}, {}", TREASURE.1, TREASURE.2)).await;
+                }
+                self.h.tries += 1;
+                if self.h.tries >= 2 {
+                    self.h.tries = 0;
+                    self.take(i, 1).await;
+                    self.progress().await;
+                }
+            }
+            (266, _) if self.need() == Some(Need::Fish) => {
+                if self.h.map != FALLS.0 || (self.pos.0 - FALLS.1).abs() > 24 || (self.pos.1 - FALLS.2).abs() > 6 {
+                    return;
+                }
+                self.h.tries += 1;
+                self.take(i, 1).await;
+                if self.h.tries >= 3 {
+                    self.give(267, 1).await;
+                    self.progress().await;
+                }
+            }
+            // The main task in hand is done at once, whatever the step (seen live with task 29).
+            (663, _) if self.need() == Some(Need::Elite) => {
+                self.take(i, 1).await;
+                (self.h.task, self.h.step, self.h.count) = (30, None, 0);
+                self.send(|o| {
+                    o.begin(49);
+                })
+                .await;
             }
             (_, 18) => {
                 self.take(i, 1).await;
@@ -848,6 +973,35 @@ impl Conn {
                 self.h.locked = !self.h.locked;
                 let s = if self.h.locked { "bật" } else { "tắt" };
                 self.say(&format!("Không nhận kinh nghiệm: [Đang {}]", s)).await;
+            }
+            (25, 1 | 2) if self.need() == Some(if row == 1 { Need::Daily } else { Need::Boss }) => {
+                let k = row - 1;
+                match (opt, self.h.orders[k]) {
+                    (0, None) if k == 0 && self.h.dailies == 0 => {
+                        self.talk(25, "Hôm nay con đã làm hết nhiệm vụ ta giao, hãy quay lại vào ngày mai").await;
+                    }
+                    (0, None) => {
+                        self.h.dailies -= (k == 0) as i32;
+                        self.h.orders[k] = Some(0);
+                        self.send(|o| {
+                            o.begin(96).byte(k as i32).int(0).int(1).utf("NV").utf("").byte(44 - k as i32).byte(15);
+                        })
+                        .await;
+                    }
+                    (2, Some(1..)) => {
+                        self.h.orders[k] = None;
+                        self.send(|o| {
+                            o.begin(98).byte(k as i32);
+                        })
+                        .await;
+                        self.progress().await;
+                    }
+                    (3, Some(_)) if k == 0 => self.enter(15, 0).await,
+                    _ => {}
+                }
+            }
+            (20, 0) if self.need() == Some(Need::Fish) && !self.h.bag.iter().flatten().any(|s| s.tpl == 266) => {
+                self.give(266, 1).await;
             }
             // One row of the server's own comes before the template rows.
             (24, 1..) if opened == 24 => {
@@ -923,7 +1077,11 @@ impl Conn {
         let Some(k) = self.ground.iter().position(|g| g.0 == id) else { return };
         let tpl = self.ground[k].1;
         let yen = self.typ(tpl) == 19;
-        if !yen && !self.give(tpl, 1).await {
+        let frozen = self.h.bag.iter().position(|s| tpl == 238 && s.is_some_and(|s| s.tpl == 237));
+        if let Some(i) = frozen {
+            self.take(i, 1).await;
+        }
+        if !yen && !self.give(tpl + frozen.is_some() as i32, 1).await {
             return self.say("Hành trang đã đầy").await;
         }
         self.ground.remove(k);
@@ -937,7 +1095,7 @@ impl Conn {
             }
         })
         .await;
-        if matches!(self.need(), Some(Need::Loot(i, _)) if i == tpl) {
+        if frozen.is_some() && self.need() == Some(Need::Bats) || matches!(self.need(), Some(Need::Loot(i, _)) if i == tpl) {
             self.progress().await;
         }
     }
@@ -1123,6 +1281,15 @@ impl Conn {
                     // Asking from out of reach is how the bot kills itself.
                     return self.die().await;
                 }
+                if self.h.task >= 24 {
+                    return self.send(|o| {
+                        o.begin(36).byte(30);
+                        (0..30).for_each(|_| {
+                            o.byte(1).byte(0);
+                        });
+                    })
+                    .await;
+                }
                 self.send(|o| {
                     o.begin(36).byte(3).byte(5).byte(0).byte(9).byte(0).byte(3).byte(0);
                 })
@@ -1228,6 +1395,17 @@ impl Conn {
                         self.progress().await;
                     }
                 }
+            }
+            (93, _) => {
+                let id = self.h.id;
+                self.send(|o| {
+                    o.begin(93).int(id).utf("");
+                    o.b.extend_from_slice(&[0; 5 + 16 + 7 + 8 + 12 + 1 + 2]);
+                    o.utf("").short(0);
+                    o.b.extend_from_slice(&[0; 20]);
+                    o.byte(5).byte(2).byte(1);
+                })
+                .await;
             }
             (60, _) => self.attacked(p).await,
             (61, _) => {

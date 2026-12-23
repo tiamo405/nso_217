@@ -26,6 +26,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nso-uplevel"
+version = "0.1.0"
+dependencies = [
+ "nso-uplevel-core",
+ "nso-uplevel1to35",
+ "nso-uplevel35to49",
+ "tokio",
+]
+
+[[package]]
 name = "nso-uplevel-core"
 version = "0.1.0"
 dependencies = [
@@ -38,7 +48,13 @@ name = "nso-uplevel1to35"
 version = "0.1.0"
 dependencies = [
  "nso-uplevel-core",
- "tokio",
+]
+
+[[package]]
+name = "nso-uplevel35to49"
+version = "0.1.0"
+dependencies = [
+ "nso-uplevel-core",
 ]
 
 [[package]]

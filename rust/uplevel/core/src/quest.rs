@@ -19,6 +19,13 @@ pub fn school_map(class: i32) -> i32 {
 }
 
 impl Client {
+    /// Leave this character where it is, with the reason in the log and on the dashboard.
+    pub fn give_up(&mut self, why: &str) -> Stop {
+        lg!(self.log, "RUST DỪNG nhân vật {}: {}", self.g.name, why);
+        self.stat_note(why, false);
+        Stop::NextChar
+    }
+
     /// `As35.goMap`: true once on `map`. A route that keeps failing gets, in this order: a new
     /// login, a walk without village teleports, one without school teleports, a new login
     /// (three at most for the same route).

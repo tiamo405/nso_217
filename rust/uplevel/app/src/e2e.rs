@@ -1,5 +1,5 @@
 //! The whole road against the scripted server (`fake.rs`), in virtual time: every step of main
-//! tasks 0–23, with deaths, a dropped line, the gift, the shops and both ways of task 12.
+//! tasks 0–32, with deaths, a dropped line, the gift, the shops and both ways of task 12.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -160,6 +160,61 @@ fn the_whole_road() {
     assert!(!heroes["t12f"].sent.iter().any(|(_, cmd, p)| *cmd == 29 && p[1] == 6));
     // The line dropped once, and the two private maps are left through a new login.
     assert!(heroes["full"].logins >= 4 && heroes["full"].deaths > 0);
+}
+
+/// Both parts ticked: straight on from task 23 to 32, without a new login in between.
+#[test]
+fn both_parts_in_one_go() {
+    let Some(fk) = world() else { return };
+    let csv = "username,password\nt23,secret-pass\nt29k,secret-pass\nt30d,secret-pass\n";
+    let (logs, done) = play(&fk, "both", csv, &["--legs", "1to35,35to49"]);
+    in_order(
+        &logs["t23"],
+        &[
+            "PHASE 1 → 35 xong, sang chặng 35 → 49",
+            "UPLEVEL49 STEP 24:-1 -> 24:0", "+1 234:Địa đồ",
+            "M35B HINT Địa đồ id=234",
+            "Some((899, 360))",
+            "M35B DÙNG Địa đồ id=234 lần 2/4 tại map 66 (899,360)",
+            "UPLEVEL49 K37 BƯỚC 1",
+            "UPLEVEL49 K37 BƯỚC 2",
+            "K38 THẤY Tinh thể băng",
+            "K38 đổi khu từ",
+            "K38 ĐỔI KHU",
+            "K39 BƯỚC 1",
+            "STEP 27:1 -> 27:2",
+            "UPLEVEL49 S41 BƯỚC 2",
+            "S43 đổi khu từ",
+            "không thấy Dù ma tinh anh",
+            "S45 BƯỚC 1 -> Daily",
+            "S45 BƯỚC 2 -> Boss",
+            "TÀ THÚ server còn lượt=2",
+            "SESSION TATHU bắt đầu map=15 killId=43",
+            "S45 TÀ THÚ trả nhiệm vụ 1/1",
+            "S47 BƯỚC 1",
+            "S47 BƯỚC 2",
+            "S49 CÂU lần 1",
+            "S49 xin Cần câu Soba lần 1",
+            "S49 CÂU lần 3",
+            "+1 267:Guốc gỗ",
+            "UPLEVEL DONE name=nvt23 level=49 task=33",
+        ],
+    );
+    assert!(logs["t29k"].contains("LỆNH BÀI server đã đổi bước") && !logs["t29k"].contains("S43 BƯỚC"), "{}", logs["t29k"]);
+    assert_eq!(logs["t29k"].matches("LỆNH BÀI dùng").count(), 1);
+    // Out of daily tasks: left for tomorrow, so the account is not finished.
+    assert!(!done && logs["t30d"].contains("hết lượt NVHN hôm nay") && !logs["t30d"].contains("đã tạo marker"), "{}", logs["t30d"]);
+    assert!(logs["t23"].contains("đã tạo marker"));
+    assert!(fk.heroes.borrow()["t23"].logins <= 3, "one more login than the way out of the hidden map needs");
+}
+
+/// 35 → 49 alone leaves a character that is not there yet, and says what is missing.
+#[test]
+fn second_part_alone() {
+    let Some(fk) = world() else { return };
+    let (logs, _) = play(&fk, "second", "username,password\nt05,secret-pass\nt31,secret-pass\n", &["--legs", "35to49", "--no-token"]);
+    assert!(logs["t05"].contains("cần tích thêm chặng 1 → 35"), "{}", logs["t05"]);
+    assert!(logs["t31"].contains("UPLEVEL DONE name=nvt31 level=49 task=33"), "{}", logs["t31"]);
 }
 
 /// Without level-6 stones: xu buys the pieces, Okanechan gives the stones, map 39 only fills in.

@@ -1,0 +1,7 @@
+[package]
+name = "nso-uplevel35to49"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+nso-uplevel-core = { path = "../core" }

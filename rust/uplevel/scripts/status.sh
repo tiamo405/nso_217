@@ -8,7 +8,7 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 url="http://$([[ "$UP_WEB_HOST" == "0.0.0.0" ]] && echo 127.0.0.1 || echo "$UP_WEB_HOST"):$UP_WEB_PORT/api/state"
 if ! json=$(curl -fsS --max-time 5 "$url" 2>/dev/null); then
     if pid=$(up_running_pid); then
-        echo "nso-uplevel1to35 đang chạy (PID $pid) nhưng không có web ở $url (đang chạy kiểu một lượt?)."
+        echo "nso-uplevel đang chạy (PID $pid) nhưng không có web ở $url (đang chạy kiểu một lượt?)."
     else
         echo "Web điều khiển chưa chạy. Mở bằng: $UP_SCRIPT_DIR/run-web-control.sh"
     fi

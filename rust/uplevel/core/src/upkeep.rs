@@ -13,6 +13,7 @@ use crate::game::Game;
 use crate::quest::school_map;
 use crate::svc;
 
+const MP_POTION: i32 = 20;
 const MIN10: u64 = 600_000;
 /// Goosho: mushroom (shop 14) and hats (shop 32).
 const GOOSHO: i32 = 30;
@@ -133,6 +134,9 @@ pub struct Upkeep {
     /// Food level the bag was last cleaned at.
     cleaned: i32,
     skill_at: (i32, u64),
+    potion_fails: u32,
+    potion_retry: u64,
+    potion_cap: i32,
 }
 
 impl Client {
@@ -247,6 +251,71 @@ impl Client {
 }
 
 impl Upkeep {
+    /// What `As35` looks after before every step of a quest, from task 18 on.
+    pub async fn round(&mut self, c: &mut Client) -> Res<bool> {
+        Ok(self.mushroom(c, 0).await?
+            || self.hat(c).await?
+            || self.food(c).await?
+            || self.books(c).await?
+            || self.clean_bag(c).await?
+            || self.gear(c).await?)
+    }
+
+    /// 100 HP and 50 MP potions of level 30 from NPC 3 of `shop_map`.
+    /// True = go on: stocked, or not worth trying again now.
+    pub async fn stock(&mut self, c: &mut Client, shop_map: i32) -> Res<bool> {
+        let count = |c: &Client, typ: i8| -> i32 {
+            let lv30 = |i: usize| c.g.bag_tpl(i).filter(|(_, t)| t.typ == typ && t.level == 30).map(|(i, _)| i.qty.max(1));
+            (0..c.g.bag.len()).filter_map(lv30).sum()
+        };
+        let (hp, mp) = (count(c, 16), count(c, 17));
+        if (hp >= 50 && mp >= 25) || !c.sh.opts.buy {
+            return Ok(true);
+        }
+        if c.now() < self.potion_retry {
+            return Ok(self.potion_fails >= 3);
+        }
+        if self.potion_fails >= 3 {
+            self.potion_fails = 0;
+        }
+        if affordable(c.g.yen, 500, 10) < 10 {
+            lg!(c.log, "HPPOT không đủ yên mua bình lv30 (yên={}), kho HP={} MP={} -> đánh luôn, 600s sau xem lại", c.g.yen, hp, mp);
+            self.potion_fails = 3;
+            self.potion_retry = c.now() + 600_000;
+            return Ok(true);
+        }
+        if !c.travel(shop_map).await? {
+            return Ok(false);
+        }
+        if self.potion_cap == 0 {
+            self.potion_cap = 50;
+        }
+        let lv = c.g.level;
+        let mut ok = true;
+        if hp < 50 {
+            let rank = |_: i16, t: &ItemT| {
+                (t.typ == 16 && t.level as i32 <= lv).then_some(if t.level == 30 { 1000 } else { t.level as i32 })
+            };
+            ok &= c.buy_potions((100 - hp).min(self.potion_cap), rank).await?.is_some();
+        }
+        if mp < 25 {
+            let rank = |id: i16, t: &ItemT| {
+                (id as i32 == MP_POTION || (t.typ == 17 && t.level == 30)).then_some((id as i32 == MP_POTION) as i32)
+            };
+            ok &= c.buy_potions((50 - mp).min(self.potion_cap), rank).await?.is_some();
+        }
+        if ok {
+            self.potion_fails = 0;
+        } else {
+            self.potion_fails += 1;
+            self.potion_cap = (self.potion_cap / 2).max(10);
+            let wait = if self.potion_fails >= 3 { 600_000 } else { 30_000 };
+            self.potion_retry = c.now() + wait;
+            lg!(c.log, "HPPOT mua lỗi lần {}/3 -> thử lại sau {}s", self.potion_fails, wait / 1000);
+        }
+        Ok(false)
+    }
+
     /// Experience ×2: use a mushroom, bought for 10 lượng when there is none. `reserve` lượng
     /// are kept for task 12.
     pub async fn mushroom(&mut self, c: &mut Client, reserve: i32) -> Res<bool> {

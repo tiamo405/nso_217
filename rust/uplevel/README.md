@@ -1,0 +1,116 @@
+# Uplevel bằng Rust: 1 → 35 → 49
+
+Làm nhiệm vụ chính và lên level cho nhiều tài khoản trong **một tiến trình, một luồng hệ điều hành, một web**.
+Đường đi chia thành chặng; mỗi tài khoản chạy những chặng được tích, chặng này xong thì sang ngay chặng sau.
+
+| Chặng | Nhiệm vụ | Theo bản Java | Đối chiếu, chỗ cố ý khác |
+|---|---|---|---|
+| `1to35` | 0 → 23 | `uplevel1to35/` | [1to35/PLAN.md](1to35/PLAN.md) |
+| `35to49` | 24 → 32 | `uplevel35to49/` | [35to49/PLAN.md](35to49/PLAN.md) |
+
+```text
+rust/uplevel/
+├── core/      phần chung (mạng, map, đánh, đồ, web, log…)
+├── 1to35/     chặng 1 → 35 (thư viện)
+├── 35to49/    chặng 35 → 49 (thư viện)
+├── app/       chương trình nso-uplevel: nối các chặng, trang web, server kịch bản
+├── scripts/   build, chạy, dừng, xem trạng thái
+└── run/uplevel/  log và trạng thái (không commit)
+```
+
+Không dùng chung gì với `rust/nvhn`: tiến trình, cổng web, thư mục chạy đều riêng, chạy song song được
+(miễn là **không cùng tài khoản**).
+
+## Chạy nhanh
+
+```bash
+rust/uplevel/scripts/build.sh             # build (cần Rust; cài bằng rustup, không cần sudo)
+rust/uplevel/scripts/run-web-control.sh   # web điều khiển: http://127.0.0.1:8091
+```
+
+Trên web: **Cấu hình** → tích chặng chung, chọn phái, số luồng, proxy → **Lưu cấu hình** → **▶ Chạy tiếp**.
+
+## Chọn chặng
+
+- **Chung**: ô tích trong phần Cấu hình (hoặc `--legs 1to35,35to49`). Mặc định chỉ `1 → 35`.
+- **Riêng từng tài khoản**: tích ngay ở cột **Chặng**. Chọn nhiều dòng thì đổi một lượt bằng nút **Áp dụng**; **Theo chung**
+  bỏ lựa chọn riêng. Lưu ở `run/uplevel/legs.txt`.
+- Đổi lúc đang chạy có tác dụng ngay: tích thêm `35 → 49` thì nhân vật làm tiếp luôn, không đăng nhập lại.
+- Tài khoản đã xong `1 → 35` mà tích thêm `35 → 49` thì trở lại "chưa chạy"; bấm **Chạy tiếp**.
+- Chỉ tích `35 → 49`: nhân vật chưa tới nhiệm vụ 18 bị bỏ qua (như bản Java), từ 18 trở lên thì làm tiếp tới 32.
+- Nhiệm vụ 30 cần 10 NVHN và 1 Tà Thú. Hết lượt trong ngày thì nhân vật để lại, tài khoản hiện "Đã dừng" chứ không phải
+  "Xong"; hôm sau bấm **Chạy tiếp**.
+
+Không cần web:
+
+```bash
+rust/uplevel/scripts/run-once.sh --legs 1to35,35to49 --phai quat --workers 10
+rust/uplevel/scripts/run-once.sh --only ten_tai_khoan --no-gift --no-sell   # thử một tài khoản
+```
+
+Trước khi chạy: tắt mọi client khác (Java, native, Rust) đang giữ cùng tài khoản.
+
+## File tài khoản: `account-uplevel.csv` ở gốc repo
+
+Tự tạo file này rồi chép tài khoản vào (git bỏ qua mọi `*.csv`), hoặc nạp file trên web. Các file `account-1to35.csv`,
+`account-35to49.csv` của bản Java không được đọc.
+
+```csv
+username,password,phai
+acc1,matkhau1
+acc2,matkhau2,quat
+```
+
+Cột thứ 3 không bắt buộc: `kiem`, `tieu`, `kunai`, `cung`, `dao`, `quat`. Có thì tài khoản đó theo cột này,
+không có thì theo phái chung (web hoặc `--phai`, mặc định kiếm). Nhân vật đã vào lớp thì giữ nguyên phái.
+**Vào lớp là không đổi lại được**, nên xem kỹ trước khi chạy. Gõ sai tên phái thì phần đó bị coi là mật khẩu
+(đăng nhập sẽ hỏng) và Nhật ký điều khiển có dòng `RUST CSV: …`.
+
+## Script
+
+Mỗi script có bản `.sh` và bản `.cmd` cho Windows.
+
+| Script | Việc |
+|---|---|
+| `build` | `cargo build --release` |
+| `run-web-control [--daemon] [tùy chọn]` | Mở web điều khiển. `--daemon` (chỉ Linux) chạy nền |
+| `stop-web-control` | Dừng tiến trình, mọi tài khoản bị ngắt |
+| `status [--json]` | Tóm tắt trạng thái lấy từ web đang chạy |
+| `run-once [tùy chọn]` | Chạy một lượt không có web; `--help` in mọi tùy chọn |
+
+Biến môi trường (hoặc `.env` ở gốc repo): `NSO_UPLEVEL_WEB_HOST` (`127.0.0.1`), `NSO_UPLEVEL_WEB_PORT` (`8091`),
+`NSO_UPLEVEL_RUN_DIR`, `NSO_SERVER`, `PROXY_TK_FILE`. Web **không có mật khẩu**: đừng mở thẳng ra Internet.
+
+**Windows**: nhấp đúp file `.cmd` hoặc gõ trong CMD. Cần Git for Windows, Rust bản `msvc` và Visual Studio Build
+Tools; cách cài y như [rust/nvhn/README.md](../nvhn/README.md#chạy-trên-windows). Giữ cửa sổ mở, đóng là dừng.
+
+## Tắt các thao tác không hoàn tác được
+
+| Cờ (và ô trên web) | Tắt gì | Hệ quả |
+|---|---|---|
+| `--no-gift` | Giftcode `tanthu`, thư, rương quà, túi, thú | Nhiệm vụ 12 phải đi farm |
+| `--no-sell` | Mọi lần bán | Túi có thể đầy |
+| `--no-buy` | Thức ăn, bình, nấm x2 exp (10 lượng), mũ Noel, túi, đồ nhiệm vụ 12 | Dừng ở nhiệm vụ 3 (bắt buộc mua) |
+| `--no-upgrade` | Nâng cấp đồ | Dừng ở nhiệm vụ 12 (bắt buộc nâng) |
+| `--no-token` | Dùng Lệnh bài hoàn thành (663) ở nhiệm vụ 29 | Đi săn 10 Dù ma tinh anh |
+
+Nhân vật bị dừng kiểu này được bỏ qua kèm dòng `RUST DỪNG nhân vật …`.
+
+## Log
+
+`rust/uplevel/run/uplevel/`: `<username>/stdout.log` (cùng câu chữ với worker Java; dòng chỉ bản Rust có bắt đầu bằng
+`RUST`), `<username>/worker.done` (đã xong), `controller.log`, `web-config.txt` (cấu hình web, được ưu tiên hơn cờ
+dòng lệnh ở lần mở sau).
+
+## Thử không cần server thật
+
+```bash
+rust/uplevel/target/release/nso-uplevel --fake-server 14499
+```
+
+```bash
+NSO_SERVER=127.0.0.1:14499 rust/uplevel/target/release/nso-uplevel web --run-dir /tmp/thu --accounts /tmp/thu.csv
+```
+
+Tên tài khoản giả chọn điểm bắt đầu: `t00` từ đầu, `t12` từ nhiệm vụ 12, `t12f` là nhiệm vụ 12 theo lối farm,
+`t24` từ nhiệm vụ 24, `t30d` là nhiệm vụ 30 khi hết lượt NVHN.

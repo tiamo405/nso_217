@@ -170,7 +170,7 @@ impl Bot {
             (2, _) => c.grind(22, 0, -1).await,
             (3, 0) => {
                 if !c.sh.opts.buy {
-                    return Err(self.give_up(c, "nhiệm vụ 3 phải mua thức ăn nhưng đang tắt mua (--no-buy)"));
+                    return Err(c.give_up("nhiệm vụ 3 phải mua thức ăn nhưng đang tắt mua (--no-buy)"));
                 }
                 if map < 0 || c.travel(map).await? {
                     c.sleep(2000).await?;

@@ -10,9 +10,11 @@ pub struct Account {
     pub password: String,
     /// Class to take at main task 9, 1..=6 (`PHAI`); `None` = the common one (`Opts::phai`).
     pub phai: Option<i32>,
+    /// Parts of the road (`LEGS` bits) ticked for this account; `None` = the common ones.
+    pub legs: Option<u8>,
 }
 
-/// What differs between the uplevel programs (1to35, later to49, 49to6x).
+/// What describes a program built on this library.
 pub struct App {
     /// Executable name, also the pid file name.
     pub bin: &'static str,
@@ -25,6 +27,34 @@ pub struct App {
     pub run: &'static str,
     /// The dashboard page.
     pub page: &'static str,
+}
+
+/// Parts of the road an account can be asked to play, lowest first; bit `1 << index` in a set.
+pub const LEGS: [(&str, &str); 2] = [("1to35", "1 → 35"), ("35to49", "35 → 49")];
+pub const LEG_1TO35: u8 = 1;
+pub const LEG_35TO49: u8 = 2;
+
+/// `1to35,35to49` → bits; `None` when a name is unknown or nothing is named.
+pub fn parse_legs(v: &str) -> Option<u8> {
+    let mut set = 0;
+    for name in v.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        set |= 1 << LEGS.iter().position(|l| l.0 == name)?;
+    }
+    (set > 0).then_some(set)
+}
+
+fn legs_join(set: u8, sep: &str, label: impl Fn(&(&'static str, &'static str)) -> &'static str) -> String {
+    let on: Vec<&str> = LEGS.iter().enumerate().filter(|(i, _)| set & (1 << i) != 0).map(|(_, l)| label(l)).collect();
+    on.join(sep)
+}
+
+/// The form `parse_legs` reads.
+pub fn legs_key(set: u8) -> String {
+    legs_join(set, ",", |l| l.0)
+}
+
+pub fn legs_name(set: u8) -> String {
+    legs_join(set, " + ", |l| l.1)
 }
 
 /// Classes by `-Dnso.as20.mode` number (1..=6): key (CSV, command line), name.
@@ -94,7 +124,7 @@ pub fn parse_accounts(content: &str) -> (Vec<Account>, usize) {
             }
         }
         if !u.is_empty() && !p.is_empty() {
-            out.push(Account { username: u.to_string(), password: p.to_string(), phai });
+            out.push(Account { username: u.to_string(), password: p.to_string(), phai, legs: None });
         }
     }
     (out, bad)
@@ -164,6 +194,8 @@ pub struct Opts {
     pub workers: usize,
     /// Common class, 1..=6; an account's own CSV column wins.
     pub phai: i32,
+    /// Common parts of the road (`LEGS` bits); an account's own ticks win.
+    pub legs: u8,
     /// Enter the newbie gift code, take its mail, open and use what it gives.
     pub gift: bool,
     /// Sell to the shop: gift leftovers, the bag clean-up list, gear taken off (irreversible).
@@ -172,6 +204,8 @@ pub struct Opts {
     pub buy: bool,
     /// Upgrade equipment for task 12 (spends stones, yên and lượng, irreversible).
     pub upgrade: bool,
+    /// Use a "Lệnh bài hoàn thành" (item 663) to finish task 29 at once (irreversible).
+    pub token: bool,
     pub stop_after: StopAfter,
     pub request_mob_tpl: bool,
     pub echo: bool,
@@ -206,6 +240,8 @@ pub fn usage(app: &App) -> String {
   --accounts FILE       mặc định <root>/{csv}: username,password[,phái]
   --phai X              phái chung: kiem | tieu | kunai | cung | dao | quat hoặc 1..6 (mặc định kiem);
                         cột thứ 3 của CSV ghi tên phái thì tài khoản đó theo cột này
+  --legs A,B            chặng chạy: 1to35, 35to49 hoặc cả hai (mặc định 1to35); tích riêng từng tài
+                        khoản trên web thì theo phần tích riêng
   --only u1,u2          chỉ chạy các username này
   --limit N             chỉ chạy N account đầu
   --workers N           số luồng: CSV chia thành N khối liên tiếp, mỗi luồng chạy lần lượt các
@@ -216,6 +252,7 @@ pub fn usage(app: &App) -> String {
   --no-sell             không bán bất cứ thứ gì
   --no-buy              không mua bất cứ thứ gì (thức ăn, bình, mũ Noel, nấm, đồ nhiệm vụ 12)
   --no-upgrade          không nâng cấp trang bị cho nhiệm vụ 12 (nhân vật sẽ dừng ở nhiệm vụ này)
+  --no-token            không dùng Lệnh bài hoàn thành (663) ở nhiệm vụ 29
   --proxy               dùng proxy SOCKS5 trong proxy-tk.txt, chia đều luồng cho các proxy + mạng máy
   --proxy-file FILE     mặc định $PROXY_TK_FILE hoặc <root>/proxy-tk.txt (mỗi dòng host:port:user:password)
   --no-proxy-local      không chia luồng nào cho mạng máy (giống NSO_PROXY_USE_LOCAL=0)
@@ -250,10 +287,12 @@ impl Opts {
             stagger_ms: 3000,
             workers: 0,
             phai: 1,
+            legs: LEG_1TO35,
             gift: true,
             sell: true,
             buy: true,
             upgrade: true,
+            token: true,
             stop_after: StopAfter::Never,
             request_mob_tpl: true,
             echo: false,
@@ -297,6 +336,8 @@ impl Opts {
                 "--no-sell" => o.sell = false,
                 "--no-buy" => o.buy = false,
                 "--no-upgrade" => o.upgrade = false,
+                "--no-token" => o.token = false,
+                "--legs" => o.legs = parse_legs(&val(&mut i)?).ok_or("--legs phải là 1to35, 35to49 hoặc cả hai")?,
                 "--proxy" => o.use_proxy = true,
                 "--proxy-file" => proxy_file = Some(PathBuf::from(val(&mut i)?)),
                 "--no-proxy-local" => o.proxy_use_local = false,
@@ -389,6 +430,8 @@ mod tests {
         assert_eq!(o.run_dir, PathBuf::from("/x/rust/uplevel/run/r"));
         assert_eq!(o.accounts_file, PathBuf::from("/x/a.csv"));
         assert_eq!(p(&["--root", "/x", "--phai", "Phi Tiêu"]).unwrap().phai, 2);
+        assert_eq!(p(&["--root", "/x", "--legs", "35to49, 1to35"]).unwrap().legs, LEG_1TO35 | LEG_35TO49);
+        assert_eq!((parse_legs(""), parse_legs("1to35,x"), legs_key(3)), (None, None, "1to35,35to49".to_string()));
         assert!(p(&["--bogus"]).is_err() && p(&["--phai", "7"]).is_err());
     }
 }

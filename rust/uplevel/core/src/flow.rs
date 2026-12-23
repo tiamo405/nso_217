@@ -22,8 +22,9 @@ use crate::svc;
 #[allow(async_fn_in_trait)]
 pub trait Feature: Sized + 'static {
     fn new() -> Self;
-    /// Called after every login, before the first `tick`. `Some(reason)` = nothing to do here.
-    fn enter(&mut self, c: &mut Client) -> Option<String>;
+    /// Called after every login, before the first `tick`. `Some((finished, reason))` = nothing to
+    /// do here.
+    fn enter(&mut self, c: &mut Client) -> Option<(bool, String)>;
     /// One step of the bot, every 100 ms. True = the character is finished.
     async fn tick(&mut self, c: &mut Client) -> Res<bool>;
     /// Part at work, for the logs and the dashboard.
@@ -62,6 +63,8 @@ pub async fn run_account<F: Feature>(mut c: Client, idx: usize, total: usize) ->
     let mut bot = F::new();
     let user = c.acct.username.clone();
     let mut finished_all = true;
+    // Parts of the road ticked whenever a character was left: one ticked later sends us round again.
+    let mut covered = u8::MAX;
     lg!(c.log, "AUTO NVHN: đợi 3 giây trước khi đăng nhập");
     tokio::time::sleep(Duration::from_secs(3)).await;
     loop {
@@ -81,8 +84,13 @@ pub async fn run_account<F: Feature>(mut c: Client, idx: usize, total: usize) ->
                 c.stuck = ((-1, -1), 0);
                 bot = F::new();
                 ci += 1;
+                covered &= c.legs();
                 if names.as_ref().map(|v| ci >= v.len()).unwrap_or(true) {
-                    break;
+                    if c.legs() & !covered == 0 {
+                        break;
+                    }
+                    lg!(c.log, "UPLEVEL: có chặng mới được tích trong lúc chạy, xem lại các nhân vật từ đầu");
+                    (ci, covered) = (0, u8::MAX);
                 }
             }
             Stop::NextAccount => break,
@@ -118,16 +126,21 @@ pub async fn run_account<F: Feature>(mut c: Client, idx: usize, total: usize) ->
         }
     }
     c.conn = None;
+    let later = finished_all && c.later;
+    if later {
+        finished_all = false;
+        lg!(c.log, "UPLEVEL: còn nhân vật phải đợi lượt của ngày mai, tài khoản chưa xong (bấm Chạy tiếp vào hôm sau)");
+    }
     if finished_all {
         lg!(c.log, "AUTO NVHN: đã xử lý hết toàn bộ tài khoản và nhân vật, dừng worker.");
         let marker = c.log.dir.join("worker.done");
-        match std::fs::write(&marker, b"completed\n") {
+        match hub::mark_done(&c.log.dir, c.legs()) {
             Ok(()) => lg!(c.log, "AUTO NVHN: đã tạo marker hoàn tất {}", marker.display()),
             Err(e) => lg!(c.log, "AUTO NVHN: không thể tạo marker hoàn tất: {}", e),
         }
     }
     c.stat_edit(|st| {
-        st.phase = if finished_all { Phase::Done } else { Phase::Failed };
+        st.phase = if finished_all { Phase::Done } else if later { Phase::Stopped } else { Phase::Failed };
         st.ended_at = hub::epoch();
         st.cur = None;
         st.stage.clear();
@@ -267,9 +280,9 @@ impl Client {
         if self.sh.opts.stop_after == StopAfter::Game {
             return Err(Stop::Finished);
         }
-        if let Some(why) = bot.enter(self) {
+        if let Some((done, why)) = bot.enter(self) {
             lg!(self.log, "UPLEVEL: {} — {}", name, why);
-            self.stat_note(&why, true);
+            self.stat_note(&why, done);
             return Err(Stop::NextChar);
         }
         self.set_auto(true);

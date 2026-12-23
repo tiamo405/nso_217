@@ -2,7 +2,7 @@
 //! combat, the account runner, workers, proxies, dashboard server, and the character
 //! upkeep (skills, gear, bag, potions, food) used at every level range.
 //!
-//! A program (1to35 today) supplies a [`config::App`] and a [`flow::Feature`].
+//! The program (`app/`) supplies a [`config::App`] and a [`flow::Feature`].
 
 #[macro_use]
 pub mod logx;

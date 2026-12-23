@@ -2,8 +2,7 @@
 //! `ctask_id`, never by level, so a new login always resumes at the right place
 //! (`Uplevel1to35.phase`).
 
-use core_::auto::{Client, Res, Stop};
-use core_::flow::Feature;
+use core_::auto::{Client, Res};
 use core_::upkeep::{want_gear, Upkeep};
 
 use crate::as35::As35;
@@ -54,66 +53,46 @@ fn pick(c: &Client, tpl: i16) -> bool {
 }
 
 /// `Uplevel1to35.phase`: why there is nothing to do for this character, if so.
-fn done(level: i32, task: i32) -> Option<String> {
+pub fn done(level: i32, task: i32) -> Option<String> {
     if task > LAST_TASK || (task >= 18 && level >= 35 && task != LAST_TASK) {
         return Some(format!("level={} ctaskId={} đã xong lộ trình 1 -> 35, bỏ qua", level, task));
     }
     None
 }
 
-impl Feature for Bot {
-    fn new() -> Self {
-        Bot::default()
-    }
-
-    fn enter(&mut self, c: &mut Client) -> Option<String> {
-        if let Some(why) = done(c.g.level, c.g.ctask_id) {
-            return Some(why);
-        }
+impl Bot {
+    /// After every login. Which characters get here, and when they are done, is the program's choice
+    /// (`app/src/bot.rs`).
+    pub fn enter(&mut self, c: &mut Client) {
         self.high = c.g.ctask_id >= 18;
         c.pick = pick;
         c.choose_skill();
         lg!(c.log, "UPLEVEL1TO35 GAME READY {} level={} ctaskId={} phase={}", c.g.name, c.g.level, c.g.ctask_id, self.stage());
-        None
     }
 
-    async fn tick(&mut self, c: &mut Client) -> Res<bool> {
-        if done(c.g.level, c.g.ctask_id).is_some() {
-            return Ok(true);
-        }
+    pub async fn tick(&mut self, c: &mut Client) -> Res<()> {
         if c.g.ctask_id >= 18 && !self.high {
             self.high = true;
             lg!(c.log, "UPLEVEL1TO35 PHASE as20 -> as35 {} level={} ctaskId={}", c.g.name, c.g.level, c.g.ctask_id);
         }
         if c.g.hp <= 0 {
-            c.revive().await?;
-            return Ok(false);
+            return c.revive().await;
         }
         c.auto_use();
         self.up.skills(c);
         if self.high {
-            self.as35(c).await?;
+            self.as35(c).await
         } else {
-            self.as20(c).await?;
+            self.as20(c).await
         }
-        Ok(false)
     }
 
-    fn stage(&self) -> &'static str {
+    pub fn stage(&self) -> &'static str {
         if self.high {
             "as35"
         } else {
             "as20"
         }
-    }
-}
-
-impl Bot {
-    /// Leave this character where it is: the operator switched off what its task needs.
-    pub fn give_up(&self, c: &mut Client, why: &str) -> Stop {
-        lg!(c.log, "RUST DỪNG nhân vật {}: {}", c.g.name, why);
-        c.stat_note(why, false);
-        Stop::NextChar
     }
 }
 

@@ -118,7 +118,7 @@ impl Bot {
             return c.grind(3, -1, -1).await;
         }
         if !c.sh.opts.upgrade {
-            return Err(self.give_up(c, "nhiệm vụ 12 phải nâng cấp đồ nhưng đang tắt nâng cấp (--no-upgrade)"));
+            return Err(c.give_up("nhiệm vụ 12 phải nâng cấp đồ nhưng đang tắt nâng cấp (--no-upgrade)"));
         }
         let g = &c.g;
         let farm = *self.t12.farm.get_or_insert_with(|| {

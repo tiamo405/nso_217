@@ -1,26 +1,22 @@
-//! `nso-uplevel1to35`: main quest and level 1 → 35 (`uplevel1to35/` of the Java client).
+//! `nso-uplevel`: every part of the uplevel road in one process with one dashboard. The parts are
+//! libraries (`1to35/`, `35to49/`); an account plays the ones ticked for it, one after the other.
 
 #[macro_use]
 extern crate nso_uplevel_core as core_;
 
-mod as20;
-mod as35;
 mod bot;
 #[cfg(test)]
 mod e2e;
 mod fake;
-mod gift;
-mod task12;
-mod task17;
 
 use core_::config::App;
 
 pub static APP: App = App {
-    bin: "nso-uplevel1to35",
-    title: "Uplevel 1 → 35",
-    accounts: "account-1to35.csv",
+    bin: "nso-uplevel",
+    title: "Uplevel",
+    accounts: "account-uplevel.csv",
     web_port: 8091,
-    run: "1to35",
+    run: "uplevel",
     page: include_str!("../web/index.html"),
 };
 
