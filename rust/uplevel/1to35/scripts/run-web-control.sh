@@ -33,14 +33,23 @@ cmd=("$UP_BIN" web --root "$REPO_DIR" --run-dir "$UP_RUN_DIR" --host "$UP_WEB_HO
 if (( daemon )); then
     nohup "${cmd[@]}" >>"$UP_RUN_DIR/web.out" 2>&1 &
     pid=$!
-    sleep 1
-    if kill -0 "$pid" 2>/dev/null; then
-        echo "Đã chạy nền (PID $pid): http://$UP_WEB_HOST:$UP_WEB_PORT — log tiến trình: $UP_RUN_DIR/web.out"
-    else
-        echo "Không khởi động được, xem $UP_RUN_DIR/web.out:" >&2
-        tail -n 5 "$UP_RUN_DIR/web.out" >&2
-        exit 1
-    fi
+    # Phân giải tên server có thể mất hàng chục giây khi DNS lỗi: chỉ báo "đã chạy" khi cổng web đã mở.
+    probe=$UP_WEB_HOST
+    [[ "$probe" == 0.0.0.0 ]] && probe=127.0.0.1
+    for ((i = 0; i < 60; i++)); do
+        sleep 1
+        if ! kill -0 "$pid" 2>/dev/null; then
+            echo "Không khởi động được, xem $UP_RUN_DIR/web.out:" >&2
+            tail -n 5 "$UP_RUN_DIR/web.out" >&2
+            exit 1
+        fi
+        if (exec 3<>"/dev/tcp/$probe/$UP_WEB_PORT") 2>/dev/null; then
+            echo "Đã chạy nền (PID $pid): http://$UP_WEB_HOST:$UP_WEB_PORT — log tiến trình: $UP_RUN_DIR/web.out"
+            exit 0
+        fi
+    done
+    echo "Tiến trình (PID $pid) còn chạy nhưng web chưa mở sau 60 giây, xem $UP_RUN_DIR/web.out" >&2
+    exit 1
 else
     exec "${cmd[@]}"
 fi
