@@ -3,7 +3,7 @@
 
 use core_::auto::{Client, Res};
 use core_::quest::school_map;
-use core_::upkeep::{want_gear, Upkeep};
+use core_::upkeep::{pick_gear, Upkeep};
 use nso_uplevel35to49::farm::{Hop, Picker};
 
 const TAG: &str = "FARM6X";
@@ -98,7 +98,7 @@ impl Bot {
                 lg!(c.log, "UPLEVEL49 {} CẢNH BÁO hành trang đầy, không nhặt đá/đồ (không tự vứt đồ)", TAG);
             }
         } else {
-            let want = |c: &Client, id: i32| STONES.contains(&id) || want_gear(&c.g, id as i16);
+            let want = |c: &Client, id: i32| STONES.contains(&id) || pick_gear(&c.g, id as i16);
             if self.picker.tick(c, TAG, want, 600, None).await? {
                 return Ok(());
             }

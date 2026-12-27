@@ -7,7 +7,7 @@ use core_::auto::{Client, Res};
 use core_::game::MainTask;
 use core_::quest::school_map;
 use core_::svc;
-use core_::upkeep::{want_gear, Upkeep};
+use core_::upkeep::{pick_gear, Upkeep};
 
 use crate::daily::Daily;
 use crate::farm::{Farm, Picker};
@@ -125,7 +125,7 @@ impl Bot {
         if c.g.map_id == school && !self.up.stock(c, school).await? {
             return Ok(());
         }
-        let wanted = |c: &Client, id: i32| want_gear(&c.g, id as i16);
+        let wanted = |c: &Client, id: i32| pick_gear(&c.g, id as i16);
         if c.g.free_slots() > 0 && self.gear.tick(c, "GEAR", wanted, 400, None).await? {
             return Ok(());
         }

@@ -94,7 +94,7 @@ Tools; cách cài y như [rust/nvhn/README.md](../nvhn/README.md#chạy-trên-wi
 | Cờ (và ô trên web) | Tắt gì | Hệ quả |
 |---|---|---|
 | `--no-gift` | Giftcode `tanthu`, thư, rương quà, túi, thú | Nhiệm vụ 12 phải đi farm |
-| `--no-sell` | Mọi lần bán | Túi có thể đầy |
+| `--no-sell` | Mọi lần bán (kể cả đồ rác 5 yên cấp 30+ đang nằm trong túi, không hơn đồ đang mặc) | Túi có thể đầy |
 | `--no-buy` | Mọi thứ mua: thức ăn, bình, nấm x2 exp (10 lượng), mũ Noel, tuần lộc, túi, đồ nhiệm vụ 12 | Dừng ở nhiệm vụ 3 (bắt buộc mua) |
 | `--no-upgrade` | Nâng cấp đồ | Dừng ở nhiệm vụ 12 (bắt buộc nâng) |
 | `--no-hat` | Mua mũ Noel (có sẵn vẫn đội) | |

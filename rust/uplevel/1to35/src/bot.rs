@@ -3,7 +3,7 @@
 //! (`Uplevel1to35.phase`).
 
 use core_::auto::{Client, Res};
-use core_::upkeep::{want_gear, Upkeep};
+use core_::upkeep::{pick_gear, Upkeep};
 
 use crate::as35::As35;
 use crate::gift::Gift;
@@ -29,7 +29,7 @@ fn pick(c: &Client, tpl: i16) -> bool {
     let g = &c.g;
     let d = g.d();
     let Some(t) = d.item(tpl) else { return false };
-    if want_gear(g, tpl) || t.typ == 19 {
+    if pick_gear(g, tpl) || t.typ == 19 {
         return true;
     }
     if g.ctask_id >= 18 {

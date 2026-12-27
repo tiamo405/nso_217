@@ -264,6 +264,10 @@ fn hunting_after_the_last_quest() {
     let last = log.lines().rfind(|l| l.contains("FARM6X DIAG")).unwrap();
     assert!(last.contains("{18: "), "{}", last);
     assert!(!log.contains("UPLEVEL DONE") && !log.contains("đã tạo marker"));
+    // Junk is sold every time, whatever slot it lands in, and so is what was left in the bag.
+    assert!(log.contains("LOOT id=192 Dây Chuyền Lục Bảo giá=5 -> bán"), "{}", log);
+    let (picked, sold) = (log.matches("PICK nhặt Triệt Tà Tiêu id=117").count(), log.matches("LOOT id=117").count());
+    assert!(sold > 3 && picked - sold <= 1, "picked {} sold {}", picked, sold);
 }
 
 /// 35 → 49 alone leaves a character that is not there yet, and says what is missing.

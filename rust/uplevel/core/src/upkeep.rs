@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use crate::auto::{Client, Res};
 use crate::config::Pump;
 use crate::data::{GameData, ItemT};
-use crate::game::Game;
+use crate::game::{Game, Item};
 use crate::hub;
 use crate::quest::school_map;
 use crate::svc;
@@ -63,8 +63,8 @@ fn in_table(id: i32) -> bool {
     ARMOR.contains(&id) || weapon_class(id) > 0
 }
 
-/// `Uplevel6xGear.wantGear`: in the table, wearable now, and better than what is worn.
-pub fn want_gear(g: &Game, id: i16) -> bool {
+/// In the gear table and wearable now, by level, gender and class.
+fn wearable(g: &Game, id: i16) -> bool {
     let d = g.d();
     let Some(t) = d.item(id) else { return false };
     let id = id as i32;
@@ -75,11 +75,20 @@ pub fn want_gear(g: &Game, id: i16) -> bool {
     if g.ctask_id <= 13 && matches!(t.typ, 1 | 8 | 9) {
         return false;
     }
-    if t.typ == 1 && weapon_class(id) != g.class_id {
-        return false;
-    }
+    t.typ != 1 || weapon_class(id) == g.class_id
+}
+
+/// `Uplevel6xGear.wantGear`: wearable now, and better than what is worn.
+pub fn want_gear(g: &Game, id: i16) -> bool {
+    let d = g.d();
+    let Some(t) = d.item(id).filter(|_| wearable(g, id)) else { return false };
     let worn = g.body[t.typ as usize].and_then(|i| d.item(i.tpl)).map(|t| t.level).unwrap_or(-1);
     worn < t.level
+}
+
+/// Worth taking from the ground: not when the bag already holds one (`gear` deals with that first).
+pub fn pick_gear(g: &Game, id: i16) -> bool {
+    want_gear(g, id) && !g.bag.iter().flatten().any(|i| i.tpl == id && !i.lock)
 }
 
 /// Skill name as it appears inside a book's name.
@@ -623,12 +632,17 @@ impl Upkeep {
         }
     }
 
-    /// Wear the better gear found on the way and sell what it replaces.
+    /// Wear the better gear found on the way and sell what it replaces. Gear no better than what
+    /// is worn is looked at too: junk (level 30 and up, 5 yên) left in the bag is sold.
     pub async fn gear(&mut self, c: &mut Client) -> Res<bool> {
         let d = c.g.data.clone().unwrap();
+        // Tries belong to the item in the slot: the next one to land there starts afresh.
+        self.gear_tries.retain(|(i, tpl), _| c.g.bag_item(*i).is_some_and(|it| it.tpl == *tpl));
+        let sell = c.sh.opts.sell;
+        let left = |it: &Item| sell && it.upgrade == 0 && wearable(&c.g, it.tpl) && d.item(it.tpl).is_some_and(|t| t.level >= 30);
         let found = (0..c.g.bag.len()).find(|i| {
             c.g.bag_item(*i).is_some_and(|it| {
-                !it.lock && want_gear(&c.g, it.tpl) && self.gear_tries.get(&(*i, it.tpl)).is_none_or(|n| *n < 3)
+                !it.lock && (want_gear(&c.g, it.tpl) || left(&it)) && self.gear_tries.get(&(*i, it.tpl)).is_none_or(|n| *n < 3)
             })
         });
         let Some(slot) = found else { return Ok(false) };
@@ -662,16 +676,22 @@ impl Upkeep {
             }
             return Ok(true);
         }
+        if !want_gear(&c.g, it.tpl) {
+            // Good, but no better than what is worn: kept.
+            *tries = 3;
+            return Ok(true);
+        }
         *tries += 1;
         let old = c.g.body[t.typ as usize];
         lg!(
             c.log,
-            "UPLEVEL GEAR EQUIP slot={} id={} {} lv{} (cũ: {})",
+            "UPLEVEL GEAR EQUIP slot={} id={} {} lv{} +{} (cũ: {})",
             t.typ,
             it.tpl,
             name,
             t.level,
-            old.map(|o| format!("{} {}", o.tpl, d.item_name(o.tpl))).unwrap_or("trống".into())
+            it.upgrade,
+            old.map(|o| format!("{} {} +{}", o.tpl, d.item_name(o.tpl), o.upgrade)).unwrap_or("trống".into())
         );
         svc::use_item(&mut c.out, slot as i32);
         let worn = c.poll_until(1500, |c| c.g.body[t.typ as usize].map(|i| i.tpl) == Some(it.tpl)).await?;
@@ -739,7 +759,6 @@ pub async fn sell_list(c: &mut Client, tag: &str, food: i32) -> Res<bool> {
 mod tests {
     use super::*;
     use crate::game::tests::game_with_data;
-    use crate::game::Item;
 
     #[test]
     fn numbers() {
@@ -770,6 +789,9 @@ mod tests {
         g.body[1] = item(94);
         assert!(want_gear(&g, 95) && !want_gear(&g, 94) && !want_gear(&g, 96));
         assert!(!want_gear(&g, 115), "another class's weapon");
+        assert!(pick_gear(&g, 95));
+        g.bag = vec![item(95).map(|i| Item { lock: false, ..i })];
+        assert!(!pick_gear(&g, 95), "one is in the bag already");
         g.ctask_id = 13;
         assert!(!want_gear(&g, 95), "task 12/13 weapon stays");
         // Clothes of the other gender.

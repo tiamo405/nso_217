@@ -250,6 +250,11 @@ impl Fake {
                 h.skills.push(self.d.skill_tpls[t].skills[1] as i32);
             }
             h.body[1] = Some(Thing { tpl: WEAPON[class as usize], up: 0, qty: 1 });
+            // Junk left in the bag, no better than what is worn.
+            if task == 33 {
+                h.body[3] = Some(Thing { tpl: 192, up: 0, qty: 1 });
+                h.bag[1] = Some(Thing { tpl: 192, up: 0, qty: 1 });
+            }
         }
         h
     }
@@ -793,6 +798,8 @@ impl Conn {
                 // Farming for task 12, else yên and now and then something to wear.
                 _ if self.h.map == 39 => [1, 174, 124, 1][self.h.kills as usize % 4],
                 _ if self.h.task == 33 && self.h.kills % 4 == 1 => 5,
+                // A Phi tiêu weapon that is junk every time.
+                _ if self.h.task == 33 && self.h.kills % 4 == 3 => 117,
                 _ if self.h.kills % 3 == 0 => self.gear(),
                 _ => self.f.d.items.iter().position(|i| i.typ == 19).unwrap() as i32,
             };
