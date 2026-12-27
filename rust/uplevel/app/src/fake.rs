@@ -694,6 +694,8 @@ impl Conn {
     }
 
     async fn enter(&mut self, map: i32, zone: i32) {
+        // Zone 0 is where one arrives, the next one may be picked on arrival.
+        let looking = self.h.map == map && self.h.zone > 0;
         self.h.map = map;
         self.h.zone = zone;
         self.jaian = None;
@@ -709,7 +711,7 @@ impl Conn {
                 let rank = match (tpl, self.need()) {
                     (69, _) => 3,
                     // Neither shows up in the zone one arrives in.
-                    (44, Some(Need::Elite)) if k == 1 && zone > 0 => 1,
+                    (44, Some(Need::Elite)) if k == 1 && looking => 1,
                     (43, Some(Need::Boss)) if k == 0 && zone == BOSS_ZONE => 3,
                     _ => 0,
                 };
@@ -1133,6 +1135,17 @@ impl Conn {
         .await;
         if frozen.is_some() && self.need() == Some(Need::Bats) || matches!(self.need(), Some(Need::Loot(i, _)) if i == tpl) {
             self.progress().await;
+        }
+        // `t26r`: the crystal is back before the bot gives the zone up.
+        if tpl == 236 && self.h.name.ends_with('r') && self.need() == Some(Need::Loot(236, -1)) {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            self.next_id += 1;
+            let (id, (x, y)) = (self.next_id, self.pos);
+            self.ground.push((id, 236));
+            self.send(|o| {
+                o.begin(6).short(id).short(236).short(x).short(y);
+            })
+            .await;
         }
     }
 

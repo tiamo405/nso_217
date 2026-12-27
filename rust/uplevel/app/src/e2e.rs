@@ -171,7 +171,7 @@ fn the_whole_road() {
 #[test]
 fn both_parts_in_one_go() {
     let Some(fk) = world() else { return };
-    let csv = "username,password\nt23,secret-pass\nt29k,secret-pass\nt30d,secret-pass\n";
+    let csv = "username,password\nt23,secret-pass\nt29k,secret-pass\nt30d,secret-pass\nt26r,secret-pass\n";
     let (logs, done) = play(&fk, "both", csv, &["--legs", "1to35,35to49"]);
     in_order(
         &logs["t23"],
@@ -205,6 +205,9 @@ fn both_parts_in_one_go() {
             "UPLEVEL DONE name=nvt23 level=49 task=33",
         ],
     );
+    // The crystal came back in time: the zone is not left.
+    in_order(&logs["t26r"], &["K38 THẤY Tinh thể băng", "STEP 26:1 -> 26:2"]);
+    assert!(!logs["t26r"].contains("K38 đổi khu"), "{}", logs["t26r"]);
     assert!(logs["t29k"].contains("LỆNH BÀI server đã đổi bước") && !logs["t29k"].contains("S43 BƯỚC"), "{}", logs["t29k"]);
     assert_eq!(logs["t29k"].matches("LỆNH BÀI dùng").count(), 1);
     // Out of daily tasks: left for tomorrow, so the account is not finished.

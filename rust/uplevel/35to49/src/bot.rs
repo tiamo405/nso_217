@@ -23,6 +23,8 @@ const CRYSTAL: i32 = 236;
 /// What Kirin hands out for task 27: each frozen bat takes one.
 const CRYSTAL_NEUTRAL: i32 = 237;
 const CRYSTAL_MAP: i32 = 64;
+/// A zone without a crystal for this long is left.
+const NO_CRYSTAL_MS: u64 = 3000;
 const BATS: [i32; 2] = [238, 239];
 const KIRIN: (i32, i32) = (10, 19);
 const ELITE: (i32, i32) = (15, 44);
@@ -37,7 +39,7 @@ const FALLS: (i32, i32) = (180, 360);
 #[derive(Default)]
 struct Step {
     farm: Farm,
-    /// Task 26: zone and since when, a crystal was seen, time spent on the map without one.
+    /// Task 26: zone and since when it shows no crystal, a crystal was seen, time spent on the map without one.
     zone: (i32, u64),
     seen: bool,
     searching: (u64, u64),
@@ -188,21 +190,26 @@ impl Step {
                     lg!(c.log, "UPLEVEL49 K38 THẤY Tinh thể băng trên đất @{},{} khu {}", i.x_end, i.y_end, c.g.zone_id);
                 }
             }
-            if c.g.zone_id != self.zone.0 || self.zone.1 == 0 {
+            let here = self.farm.picker.has(c, &[CRYSTAL]);
+            self.farm.hop.keep(here);
+            c.mark_zone(!here);
+            // One that comes back in time starts the wait again.
+            if here || c.g.zone_id != self.zone.0 || self.zone.1 == 0 {
                 self.zone = (c.g.zone_id, now);
             }
-            // A new zone takes a few seconds to list what lies in it.
-            if now - self.zone.1 > 8000 && !self.farm.picker.has(c, &[CRYSTAL]) {
+            if now - self.zone.1 > NO_CRYSTAL_MS {
                 let why = format!("khu {} hết Tinh thể băng nhặt được", c.g.zone_id);
                 self.farm.hop.request(c, why);
             }
+        } else {
+            self.zone.1 = 0;
         }
         self.searching.1 = now;
         if m.count <= 0 && !self.seen && self.searching.0 > 30 * 60_000 {
             return Err(c.give_up("nhiệm vụ 26: ở map 64 hơn 30 phút không thấy Tinh thể băng (236) trên đất, tiến độ 0"));
         }
         // The next crystals are in the next zone: hop often.
-        (self.farm.hop.cooldown, self.farm.hop.per_hour) = (20_000, 60);
+        (self.farm.hop.cooldown, self.farm.hop.per_hour) = (5000, 300);
         self.farm.tick(c, "K38", m, CRYSTAL_MAP, -1, &[CRYSTAL], "nhặt Tinh thể băng").await
     }
 

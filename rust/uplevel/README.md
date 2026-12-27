@@ -138,4 +138,5 @@ NSO_SERVER=127.0.0.1:14499 rust/uplevel/target/release/nso-uplevel web --run-dir
 ```
 
 Tên tài khoản giả chọn điểm bắt đầu: `t00` từ đầu, `t12` từ nhiệm vụ 12, `t12f` là nhiệm vụ 12 theo lối farm,
-`t24` từ nhiệm vụ 24, `t33` đã xong nhiệm vụ 32, `t30d` là nhiệm vụ 30 khi hết lượt NVHN.
+`t24` từ nhiệm vụ 24, `t33` đã xong nhiệm vụ 32, `t30d` là nhiệm vụ 30 khi hết lượt NVHN, `t26r` là
+nhiệm vụ 26 mà Tinh thể băng mọc lại sau 2 giây.

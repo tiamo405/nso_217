@@ -128,6 +128,9 @@ pub struct Client {
     // --- Auto base ---
     /// `Auto.fieldAC`: zone the auto last asked for.
     pub zone_target: i32,
+    /// Zones with nothing left for us: map, zone, until when `change_zone` goes elsewhere first.
+    dry_zones: Vec<(i32, i32, u64)>,
+    zone_hops: u32,
     /// `Auto.fieldAK`.
     pub auto_is_human: bool,
     t_attack: u64,
@@ -165,6 +168,21 @@ fn travel_rows() {
     assert_eq!(travel_row(&v(&["Nói chuyện", "Làng Kojin", "Làng Oshin"]), false, "Làng Oshin", 7), 2);
     assert_eq!(travel_row(&v(&["Sự kiện"]), true, "Làng Oshin", 7), 8);
     assert_eq!(travel_row(&[], false, "Làng Oshin", 7), 7, "no answer: as Java");
+}
+
+/// Players a zone holds.
+pub const FULL_ZONE: i8 = 20;
+/// shortcut: how long crystals take to come back is not measured; set it from a live log.
+const DRY_MS: u64 = 120_000;
+
+/// `Char.fieldFD`: least crowded zone other than `cur`; equals are taken from `base` on. Last
+/// resorts: the zone that just `refused` us, full ones, then dry ones, the longest dry first.
+fn quietest_zone(zones: &[i8], cur: i32, refused: Option<i32>, base: i32, dry: impl Fn(i32) -> u64) -> Option<i32> {
+    let n = zones.len() as i32;
+    (0..n).filter(|z| *z != cur).min_by_key(|z| {
+        let load = zones[*z as usize];
+        (refused == Some(*z), load >= FULL_ZONE, dry(*z), load, (z - base).rem_euclid(n))
+    })
 }
 
 impl Client {
@@ -215,6 +233,8 @@ impl Client {
             ts_target: None,
             route_fails: 0,
             zone_target: -1,
+            dry_zones: Vec::new(),
+            zone_hops: 0,
             auto_is_human: true,
             t_attack: 0,
             t_zone: 0,
@@ -888,27 +908,36 @@ impl Client {
         } else if cur >= n {
             cur = 0;
         }
-        // Char.fieldFD: least crowded zone other than the current one.
-        let mut pick = if self.boss_zones { (cur / 5 + 1) * 5 % n } else { -1 };
-        let mut best = -1;
-        let mut z = (cur + 1) % n;
-        while z != cur && !self.boss_zones {
-            let load = self.g.zones[z as usize] as i32;
-            if best == -1 || load < best {
-                pick = z;
-                best = load;
-            }
-            z = (z + 1) % n;
-        }
-        if self.zone_target == pick && self.g.zone_id != pick {
-            pick = (pick + 1) % n;
-        }
+        // Asked for last time and not let in.
+        let refused = Some(self.zone_target).filter(|z| *z != self.g.zone_id);
+        let pick = if self.boss_zones {
+            let z = (cur / 5 + 1) * 5 % n;
+            if refused == Some(z) { (z + 1) % n } else { z }
+        } else {
+            // `Uplevel49ZoneHop.hopBase`: each character starts looking somewhere else.
+            let name = self.g.name.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
+            let base = (name.wrapping_add(self.zone_hops.wrapping_mul(7)) % n as u32) as i32;
+            self.zone_hops = self.zone_hops.wrapping_add(1);
+            let (map, now) = (self.g.map_id, self.now());
+            let dry = |z: i32| self.dry_zones.iter().find(|d| (d.0, d.1) == (map, z) && d.2 > now).map_or(0, |d| d.2);
+            let Some(z) = quietest_zone(&self.g.zones, cur, refused, base, dry) else { return Ok(()) };
+            z
+        };
         lg!(self.log, "RUST ZONE: map {} khu {} hết quái, chuyển sang khu {}", self.g.map_id, self.g.zone_id, pick);
         svc::request_change_zone(&mut self.out, pick, -1);
         self.zone_target = pick;
         self.wait_map().await?;
         self.t_zone = self.now();
         self.sleep(20).await
+    }
+
+    /// Remember (or forget) that this zone has nothing left for us.
+    pub fn mark_zone(&mut self, dry: bool) {
+        let (map, zone, now) = (self.g.map_id, self.g.zone_id, self.now());
+        self.dry_zones.retain(|d| d.2 > now && (d.0, d.1) != (map, zone));
+        if dry {
+            self.dry_zones.push((map, zone, now + DRY_MS));
+        }
     }
 
     /// `Auto.fieldAA(int zone)`: ask for one zone, through NPC 13. True once there.
@@ -1431,5 +1460,25 @@ impl Client {
             self.wait_sig(SIG_POT, 3000).await?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::quietest_zone;
+
+    #[test]
+    fn quietest() {
+        let none = |_| 0;
+        assert_eq!(quietest_zone(&[0, 5, 2, 3], 0, None, 0, none), Some(2));
+        // Equals: every character from its own place on.
+        assert_eq!(quietest_zone(&[1, 1, 1, 1], 0, None, 2, none), Some(2));
+        assert_eq!(quietest_zone(&[1, 1, 1, 1], 0, None, 0, none), Some(1));
+        assert_eq!(quietest_zone(&[0, 5, 2, 3], 0, Some(2), 0, none), Some(3));
+        // Dry zones only when the others are full, the longest dry first.
+        let dry = |z| [0, 900, 800, 0][z as usize];
+        assert_eq!(quietest_zone(&[0, 0, 0, 9], 0, None, 0, dry), Some(3));
+        assert_eq!(quietest_zone(&[0, 0, 0, 20], 0, None, 0, dry), Some(2));
+        assert_eq!(quietest_zone(&[0], 0, None, 0, none), None);
     }
 }

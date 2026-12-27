@@ -1,7 +1,7 @@
 //! Main tasks 0–17 (`As10.java`, `As20.java`): newbie quests, choosing a class at level 10,
 //! and the quests up to level 25. Tasks 12 and 17 have their own files.
 
-use core_::auto::{Client, Res};
+use core_::auto::{Client, Res, FULL_ZONE};
 use core_::game::Other;
 use core_::quest::school_map;
 use core_::svc;
@@ -15,7 +15,6 @@ const PHAI_MENU: [&str; 7] = ["", "ninja kiem", "ninja phi tieu", "ninja kunai",
 const WEAPON: [i32; 7] = [0, 94, 114, 99, 109, 105, 119];
 /// HP potion used against the teacher.
 const HP_LV10: i32 = 14;
-const FULL_ZONE: i8 = 20;
 
 /// What the steps remember between ticks and logins.
 #[derive(Default)]

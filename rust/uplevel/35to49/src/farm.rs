@@ -90,6 +90,8 @@ pub struct Hop {
     zone: ((i32, i32), u64),
     crowded: u64,
     asked: Option<(i32, String)>,
+    /// What we came for lies here: neither a crowd nor an earlier request sends us away.
+    keep: bool,
     last: u64,
     hour: (u64, u32),
 }
@@ -104,6 +106,7 @@ impl Default for Hop {
             zone: ((-1, -1), 0),
             crowded: 0,
             asked: None,
+            keep: false,
             last: 0,
             hour: (0, 0),
         }
@@ -115,6 +118,13 @@ const CROWD: usize = 6;
 impl Hop {
     pub fn request(&mut self, c: &Client, why: String) {
         self.asked.get_or_insert((c.g.zone_id, why));
+    }
+
+    pub fn keep(&mut self, here: bool) {
+        self.keep = here;
+        if here {
+            self.asked = None;
+        }
     }
 
     fn reason(&mut self, c: &Client, count: i32) -> Option<String> {
@@ -140,7 +150,7 @@ impl Hop {
         } else {
             // Crowded already when we came in: go at once. People passing by: wait a minute.
             let wait = if self.crowded - self.zone.1 < 20_000 { 3000 } else { 60_000 };
-            if now - self.crowded > wait {
+            if !self.keep && now - self.crowded > wait {
                 return Some(format!("khu đông {} người", people));
             }
         }
@@ -227,7 +237,8 @@ impl Farm {
         if self.hop.tick(c, tag, m.count).await? {
             return Ok(());
         }
-        if !items.is_empty() && self.picker.tick(c, tag, |_, id| items.contains(&id), 600, first).await? {
+        let within = if self.hop.keep { i32::MAX } else { 600 };
+        if !items.is_empty() && self.picker.tick(c, tag, |_, id| items.contains(&id), within, first).await? {
             return Ok(());
         }
         c.grind(map, mob, first.unwrap_or(-1)).await
