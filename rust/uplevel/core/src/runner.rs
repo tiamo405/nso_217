@@ -47,6 +47,8 @@ pub struct RunCfg {
     pub mp_on: bool,
     pub mp: Pump,
     pub pot_stock: i32,
+    /// Leg 49 → 6x: map (and mobs) per level, keys `m49`..`m70` on the web and in the file.
+    pub maps6x: Vec<config::Ground>,
     pub use_proxy: bool,
     pub proxy_use_local: bool,
     pub watchdog_secs: u64,
@@ -80,6 +82,7 @@ impl RunCfg {
             mp_on: o.auto_mp.is_some(),
             mp: o.auto_mp.unwrap_or(Pump { pct: 30, item: config::MP_POTIONS[0] }),
             pot_stock: o.pot_stock,
+            maps6x: o.maps6x.clone(),
             use_proxy: o.use_proxy,
             proxy_use_local: o.proxy_use_local,
             watchdog_secs: o.watchdog_secs,
@@ -122,7 +125,12 @@ impl RunCfg {
             self.sched_hours,
             self.sched_last,
             self.desired
-        )
+        ) + &self.maps6x_pairs().map(|(k, v)| format!("{}={}\n", k, v)).collect::<String>()
+    }
+
+    /// `m49=68:48,49`, … one per level of leg 49 → 6x.
+    pub fn maps6x_pairs(&self) -> impl Iterator<Item = (String, String)> + '_ {
+        self.maps6x.iter().zip(config::MAP6X_FIRST..).map(|(g, lv)| (format!("m{}", lv), config::ground_key(g)))
     }
 
     /// Apply `key=value` pairs; unknown keys are ignored, bad values are an error.
@@ -175,7 +183,13 @@ impl RunCfg {
                 }
                 "sched_last" => self.sched_last = v.parse().unwrap_or(0),
                 "desired" => self.desired = b(v),
-                _ => {}
+                _ => {
+                    let lv = k.strip_prefix('m').and_then(|n| n.parse::<i32>().ok()).filter(|n| (config::MAP6X_FIRST..=config::MAP6X_LAST).contains(n));
+                    if let Some(lv) = lv {
+                        self.maps6x[(lv - config::MAP6X_FIRST) as usize] =
+                            config::parse_ground(v).ok_or_else(|| format!("Map level {}: ghi số map, hoặc map:quái,quái (vd 68:48,49)", lv))?;
+                    }
+                }
             }
         }
         Ok(())
@@ -418,6 +432,7 @@ impl Ctl {
         opts.auto_hp = self.cfg.hp_on.then_some(self.cfg.hp);
         opts.auto_mp = self.cfg.mp_on.then_some(self.cfg.mp);
         opts.pot_stock = self.cfg.pot_stock;
+        opts.maps6x = self.cfg.maps6x.clone();
         // Unreadable = nothing is sold from the list, as in Java.
         let del_ids = std::fs::read_to_string(opts.root.join("delllllllllll.txt"))
             .map_err(|e| e.to_string())
@@ -939,6 +954,7 @@ mod tests {
         (c.hp, c.mp.pct, c.pot_stock) = (Pump { pct: 40, item: 16 }, 25, 80);
         c.sell = false;
         c.upgrade = false;
+        c.maps6x[11] = config::Ground { map: 24, mobs: vec![] };
         let text = c.encode();
         let mut d = cfg();
         d.apply(text.lines().filter_map(|l| l.split_once('='))).unwrap();
@@ -950,6 +966,7 @@ mod tests {
         assert!(d.apply([("legs", "")].into_iter()).is_err());
         assert!(d.apply([("hp_item", "20")].into_iter()).is_err() && d.apply([("mp_pct", "100")].into_iter()).is_err());
         assert!(d.apply([("unknown", "x")].into_iter()).is_ok());
+        assert!(d.apply([("m50", "68:x")].into_iter()).is_err() && d.apply([("m90", "1")].into_iter()).is_ok());
         assert_eq!(c, d);
     }
 

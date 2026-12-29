@@ -220,6 +220,8 @@ pub struct Opts {
     pub auto_mp: Option<Pump>,
     /// Potions of each kind to buy up to.
     pub pot_stock: i32,
+    /// Leg 49 → 6x, one per level `MAP6X_FIRST..=MAP6X_LAST`.
+    pub maps6x: Vec<Ground>,
     pub stop_after: StopAfter,
     pub request_mob_tpl: bool,
     pub echo: bool,
@@ -243,6 +245,45 @@ pub struct Opts {
     pub web: bool,
     pub web_host: String,
     pub web_port: u16,
+}
+
+/// Leg 49 → 6x: where to hunt at each level from `MAP6X_FIRST` to `MAP6X_LAST` (that one and above).
+pub const MAP6X_FIRST: i32 = 49;
+pub const MAP6X_LAST: i32 = 70;
+
+/// A map and the mob templates hunted on it; no mobs = every mob of the map.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ground {
+    pub map: i32,
+    pub mobs: Vec<i32>,
+}
+
+/// The table used until the operator changes it on the web (live-checked 2026-12-13).
+/// Map 18 (levels 60–61) is only reached through village 17, closed before task 38: map 44 instead.
+pub fn default_maps6x() -> Vec<Ground> {
+    #[rustfmt::skip]
+    const ROWS: [(i32, i32, [i32; 2]); 6] = [
+        (50, 68, [48, 49]), (52, 41, [51, 52]), (55, 42, [53, 55]),
+        (57, 62, [56, 57]), (61, 44, [58, 59]), (MAP6X_LAST, 24, [62, 65]),
+    ];
+    (MAP6X_FIRST..=MAP6X_LAST)
+        .map(|lv| ROWS.iter().find(|r| lv <= r.0).unwrap())
+        .map(|r| Ground { map: r.1, mobs: r.2.to_vec() })
+        .collect()
+}
+
+/// `68` or `68:48,49` (spaces allowed).
+pub fn parse_ground(v: &str) -> Option<Ground> {
+    let (m, mobs) = v.split_once(':').unwrap_or((v, ""));
+    let map = m.trim().parse().ok().filter(|n| (0..=255).contains(n))?;
+    let mobs = mobs.split(',').map(str::trim).filter(|s| !s.is_empty()).map(|s| s.parse().ok().filter(|n| (0..=2000).contains(n))).collect::<Option<Vec<i32>>>()?;
+    Some(Ground { map, mobs })
+}
+
+/// The form `parse_ground` reads.
+pub fn ground_key(g: &Ground) -> String {
+    let mobs: Vec<String> = g.mobs.iter().map(|m| m.to_string()).collect();
+    if mobs.is_empty() { g.map.to_string() } else { format!("{}:{}", g.map, mobs.join(",")) }
 }
 
 /// Drink below `pct` %, and which potion to keep in the bag.
@@ -347,6 +388,7 @@ impl Opts {
             auto_hp: None,
             auto_mp: None,
             pot_stock: 50,
+            maps6x: default_maps6x(),
             stop_after: StopAfter::Never,
             request_mob_tpl: true,
             echo: false,
@@ -475,6 +517,19 @@ mod tests {
         assert_eq!(parse_delete_ids("761;736; 403 ;761;\n40;").unwrap(), vec![761, 736, 403, 40]);
         assert!(parse_delete_ids("1;x;2").is_err());
         assert!(parse_delete_ids("").unwrap().is_empty());
+    }
+
+    #[test]
+    fn maps6x_table() {
+        let d = default_maps6x();
+        assert_eq!(d.len(), (MAP6X_LAST - MAP6X_FIRST + 1) as usize);
+        let at = |lv: i32| d[(lv - MAP6X_FIRST) as usize].map;
+        assert_eq!([49, 50, 51, 53, 57, 58, 61, 62, 70].map(at), [68, 68, 41, 42, 62, 44, 44, 24, 24]);
+        assert_eq!(parse_ground(" 68 : 48, 49 "), Some(Ground { map: 68, mobs: vec![48, 49] }));
+        assert_eq!(parse_ground("24"), Some(Ground { map: 24, mobs: vec![] }));
+        assert_eq!((parse_ground(""), parse_ground("x"), parse_ground("68:a"), parse_ground("300")), (None, None, None, None));
+        assert_eq!(ground_key(&d[0]), "68:48,49");
+        assert_eq!(parse_ground(&ground_key(&d[0])).as_ref(), Some(&d[0]));
     }
 
     #[test]

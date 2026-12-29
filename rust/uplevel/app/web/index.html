@@ -60,6 +60,8 @@ a.btn{color:inherit}
 .cfg label.col{flex-direction:column;align-items:stretch;gap:3px}
 .cfg input[type=number],.cfg input[type=time],.cfg input[type=text]{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:5px 8px;width:100%}
 .cfg small{color:var(--mute)}
+.maps6x{display:grid;grid-template-columns:repeat(2,1fr);gap:0 10px}
+.maps6x label{margin:3px 0}.maps6x span{min-width:44px;color:var(--mute)}
 .note{color:var(--mute);font-size:12px;margin:6px 0 0}
 .filters{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:9px 12px;border-bottom:1px solid var(--line)}
 .chip{border:1px solid var(--line);background:transparent;border-radius:99px;padding:3px 10px;cursor:pointer;font-size:12px}
@@ -215,6 +217,11 @@ aside h2{margin:0;font-size:15px}
         <p class="note" id="schednote"></p>
       </div>
       <div>
+        <h3>Chặng 49 → 6x: map theo level</h3>
+        <div class="maps6x" id="maps6x"></div>
+        <p class="note">Mỗi ô: số map, hoặc <code>map:quái,quái</code> (id quái) để chỉ đánh các loại đó, vd <code>68:48,49</code>. Chỉ ghi số map thì đánh mọi quái trên map, kể cả quái mạnh lạc vào. Map 18 cần nhiệm vụ 38 mới vào được. Áp dụng từ lần Chạy kế tiếp.</p>
+      </div>
+      <div>
         <h3>Tệp</h3>
         <p class="note" id="f-acc"></p>
         <label class="col">Nạp danh sách tài khoản mới (username,password[,phái])<input type="file" id="accfile" accept=".csv,text/csv,text/plain"></label>
@@ -289,6 +296,8 @@ aside h2{margin:0;font-size:15px}
 <div id="toast" role="status"></div>
 
 <script>
+document.getElementById("maps6x").innerHTML=Array.from({length:22},(_,i)=>{const lv=49+i;
+  return '<label><span>lv'+(lv<70?lv:"≥70")+'</span><input type="text" name="m'+lv+'"></label>';}).join("");
 "use strict";
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));

@@ -2,6 +2,7 @@
 //! (`Uplevel6xSkills.java`), the gear in `core/upkeep.rs` (`Uplevel6xGear.java`). It has no end.
 
 use core_::auto::{Client, Res};
+use core_::config::{Ground, MAP6X_FIRST, MAP6X_LAST};
 use core_::quest::school_map;
 use core_::upkeep::{pick_gear, Upkeep};
 use nso_uplevel35to49::farm::{Hop, Picker};
@@ -12,28 +13,18 @@ const RESERVE_YEN: i32 = 300_000;
 /// Upgrade stones of level 5 and 6.
 const STONES: [i32; 2] = [4, 5];
 
-/// Highest level of the row, map, mobs hunted there. Above the last row: the last row.
-#[rustfmt::skip]
-const MAPS: [(i32, i32, [i32; 2]); 6] = [
-    (50, 68, [48, 49]),
-    (52, 41, [51, 52]),
-    (55, 42, [53, 55]),
-    (57, 62, [56, 57]),
-    // Map 18 (levels 60–61) is only reached through village 17, closed before task 38.
-    (61, 44, [58, 59]),
-    (65, 24, [62, 65]),
-];
-
-fn ground(level: i32) -> (i32, [i32; 2]) {
-    let row = MAPS.iter().find(|r| level <= r.0).unwrap_or(&MAPS[MAPS.len() - 1]);
-    (row.1, row.2)
+/// The row of the level in the web settings (`Opts::maps6x`); outside 49..=70 the nearest end.
+fn ground(maps: &[Ground], level: i32) -> &Ground {
+    &maps[(level.clamp(MAP6X_FIRST, MAP6X_LAST) - MAP6X_FIRST) as usize]
 }
 
 /// `Uplevel6xMaps.pickMob`: the one being fought, else a kind that is alive, else wait for the first.
-fn pick_mob(c: &Client, mobs: [i32; 2]) -> i32 {
+/// No mobs listed: every mob of the map (-1).
+fn pick_mob(c: &Client, mobs: &[i32]) -> i32 {
+    let Some(&first) = mobs.first() else { return -1 };
     let listed = |m: &&core_::game::Mob| m.hp > 0 && mobs.contains(&(m.tpl as i32));
     let focus = c.g.mobs.iter().find(|m| Some(m.id) == c.g.mob_focus).filter(listed);
-    focus.or_else(|| c.g.mobs.iter().find(listed)).map_or(mobs[0], |m| m.tpl as i32)
+    focus.or_else(|| c.g.mobs.iter().find(listed)).map_or(first, |m| m.tpl as i32)
 }
 
 #[derive(Default)]
@@ -64,7 +55,9 @@ impl Bot {
         (c.hold_map, c.boss_zones) = (false, false);
         c.auto_use();
         self.up.skills(c);
-        let (map, mobs) = ground(c.g.level);
+        let sh = c.sh.clone();
+        let Ground { map, mobs } = ground(&sh.opts.maps6x, c.g.level);
+        let map = *map;
         if self.level != c.g.level {
             self.level = c.g.level;
             lg!(c.log, "UPLEVEL49 {} level={} ctaskId={} map farm={} sp={}", TAG, c.g.level, c.g.ctask_id, map, c.g.spoint);
@@ -111,7 +104,9 @@ impl Bot {
 mod tests {
     #[test]
     fn map_of_a_level() {
-        let m = [40, 50, 51, 53, 57, 58, 61, 62, 80].map(|l| super::ground(l).0);
-        assert_eq!(m, [68, 68, 41, 42, 62, 44, 44, 24, 24]);
+        let mut maps = core_::config::default_maps6x();
+        maps[21].map = 99;
+        let m = [40, 50, 51, 53, 57, 58, 61, 62, 69, 70, 80].map(|l| super::ground(&maps, l).map);
+        assert_eq!(m, [68, 68, 41, 42, 62, 44, 44, 24, 24, 99, 99]);
     }
 }

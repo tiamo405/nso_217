@@ -291,6 +291,12 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
         next,
         g.desired
     );
+    // `"cfg":{...},` above: put the per-level maps of leg 49 → 6x inside it.
+    o.truncate(o.len() - 2);
+    for (k, v) in g.maps6x_pairs() {
+        let _ = write!(o, ",{}:{}", js(&k), js(&v));
+    }
+    o.push_str("},");
     let _ = write!(
         o,
         "\"files\":{{\"accounts\":{},\"proxy\":{},\"run_dir\":{}}},\"proxy_note\":{},\"proxies\":[",
