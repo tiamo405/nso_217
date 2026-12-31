@@ -49,6 +49,8 @@ pub struct RunCfg {
     pub pot_stock: i32,
     /// Leg 49 → 6x: map (and mobs) per level, keys `m49`..`m70` on the web and in the file.
     pub maps6x: Vec<config::Ground>,
+    /// Same levels: pick up drops, keys `p49`..`p70`.
+    pub pick6x: Vec<bool>,
     pub use_proxy: bool,
     pub proxy_use_local: bool,
     pub watchdog_secs: u64,
@@ -83,6 +85,7 @@ impl RunCfg {
             mp: o.auto_mp.unwrap_or(Pump { pct: 30, item: config::MP_POTIONS[0] }),
             pot_stock: o.pot_stock,
             maps6x: o.maps6x.clone(),
+            pick6x: o.pick6x.clone(),
             use_proxy: o.use_proxy,
             proxy_use_local: o.proxy_use_local,
             watchdog_secs: o.watchdog_secs,
@@ -126,6 +129,12 @@ impl RunCfg {
             self.sched_last,
             self.desired
         ) + &self.maps6x_pairs().map(|(k, v)| format!("{}={}\n", k, v)).collect::<String>()
+            + &self.pick6x_pairs().map(|(k, v)| format!("{}={}\n", k, v)).collect::<String>()
+    }
+
+    /// `p49=true`, … one per level of leg 49 → 6x.
+    pub fn pick6x_pairs(&self) -> impl Iterator<Item = (String, bool)> + '_ {
+        self.pick6x.iter().zip(config::MAP6X_FIRST..).map(|(on, lv)| (format!("p{}", lv), *on))
     }
 
     /// `m49=68:48,49`, … one per level of leg 49 → 6x.
@@ -184,8 +193,11 @@ impl RunCfg {
                 "sched_last" => self.sched_last = v.parse().unwrap_or(0),
                 "desired" => self.desired = b(v),
                 _ => {
-                    let lv = k.strip_prefix('m').and_then(|n| n.parse::<i32>().ok()).filter(|n| (config::MAP6X_FIRST..=config::MAP6X_LAST).contains(n));
-                    if let Some(lv) = lv {
+                    let level = |key: char| k.strip_prefix(key).and_then(|n| n.parse::<i32>().ok()).filter(|n| (config::MAP6X_FIRST..=config::MAP6X_LAST).contains(n));
+                    if let Some(lv) = level('p') {
+                        self.pick6x[(lv - config::MAP6X_FIRST) as usize] = b(v);
+                    }
+                    if let Some(lv) = level('m') {
                         self.maps6x[(lv - config::MAP6X_FIRST) as usize] =
                             config::parse_ground(v).ok_or_else(|| format!("Map level {}: ghi số map, hoặc map:quái,quái (vd 68:48,49)", lv))?;
                     }
@@ -433,6 +445,7 @@ impl Ctl {
         opts.auto_mp = self.cfg.mp_on.then_some(self.cfg.mp);
         opts.pot_stock = self.cfg.pot_stock;
         opts.maps6x = self.cfg.maps6x.clone();
+        opts.pick6x = self.cfg.pick6x.clone();
         // Unreadable = nothing is sold from the list, as in Java.
         let del_ids = std::fs::read_to_string(opts.root.join("delllllllllll.txt"))
             .map_err(|e| e.to_string())
@@ -955,6 +968,7 @@ mod tests {
         c.sell = false;
         c.upgrade = false;
         c.maps6x[11] = config::Ground { map: 24, mobs: vec![] };
+        (c.pick6x[0], c.pick6x[21]) = (false, false);
         let text = c.encode();
         let mut d = cfg();
         d.apply(text.lines().filter_map(|l| l.split_once('='))).unwrap();

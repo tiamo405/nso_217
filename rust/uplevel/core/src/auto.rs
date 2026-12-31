@@ -79,6 +79,8 @@ pub struct Client {
     pub pick: PickFn,
     /// Quest item to pick up as well (`Auto.fieldAC(id)`), -1 = none.
     pub pick_id: i32,
+    /// Off: only `pick_id` and yên are picked up (leg 49 → 6x, by level).
+    pub loot: bool,
     /// Eat food of this level when the effect is gone (`Char.isAFood`), 0 = never.
     pub food_level: i32,
     /// `Char.isAHP` / `isAMP`: use a potion below N percent.
@@ -209,6 +211,7 @@ impl Client {
             stats: (0, 0, 0, 0),
             pick: |_, _| false,
             pick_id: -1,
+            loot: true,
             stuck: ((-1, -1), 0),
             no_tp: (false, false),
             asked: ((-1, -1), 0),
@@ -261,6 +264,7 @@ impl Client {
         self.checkin_at = 0;
         self.route_fails = 0;
         self.pick_id = -1;
+        self.loot = true;
         self.routing = false;
         self.route_target = -1;
         self.zone_target = -1;
@@ -1021,7 +1025,7 @@ impl Client {
             return true;
         }
         let Some(t) = self.g.d().item(it.tpl) else { return false };
-        let wanted = it.tpl as i32 == self.pick_id || (self.pick)(self, it.tpl);
+        let wanted = it.tpl as i32 == self.pick_id || ((self.loot || t.typ == 19) && (self.pick)(self, it.tpl));
         let room = self.g.free_slots() > 2 || (t.up_to_up && self.g.bag_find(it.tpl as i32).is_some());
         if strict_slots {
             wanted && (room || t.typ == 19)

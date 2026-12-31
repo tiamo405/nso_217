@@ -222,6 +222,8 @@ pub struct Opts {
     pub pot_stock: i32,
     /// Leg 49 → 6x, one per level `MAP6X_FIRST..=MAP6X_LAST`.
     pub maps6x: Vec<Ground>,
+    /// Same rows: pick up drops at that level. Yên is always taken.
+    pub pick6x: Vec<bool>,
     pub stop_after: StopAfter,
     pub request_mob_tpl: bool,
     pub echo: bool,
@@ -389,6 +391,7 @@ impl Opts {
             auto_mp: None,
             pot_stock: 50,
             maps6x: default_maps6x(),
+            pick6x: vec![true; (MAP6X_LAST - MAP6X_FIRST + 1) as usize],
             stop_after: StopAfter::Never,
             request_mob_tpl: true,
             echo: false,

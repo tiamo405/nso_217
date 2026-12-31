@@ -26,11 +26,11 @@ fn in_order(log: &str, lines: &[&str]) {
 
 /// Play the accounts of `csv` to the end; their logs, and whether every one of them finished.
 fn play(fk: &Rc<Fake>, name: &str, csv: &str, flags: &[&str]) -> (HashMap<String, String>, bool) {
-    play_for(fk, name, csv, flags, None)
+    play_for(fk, name, csv, flags, &[], None)
 }
 
-/// `cut`: stop after so many game hours; the run must still be going then.
-fn play_for(fk: &Rc<Fake>, name: &str, csv: &str, flags: &[&str], cut: Option<u64>) -> (HashMap<String, String>, bool) {
+/// `web`: settings only the web has. `cut`: stop after so many game hours; the run must still be going then.
+fn play_for(fk: &Rc<Fake>, name: &str, csv: &str, flags: &[&str], web: &[(&str, &str)], cut: Option<u64>) -> (HashMap<String, String>, bool) {
     let root = root();
     let dir = std::env::temp_dir().join(format!("nso-uplevel-{}-{}", name, std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -50,6 +50,7 @@ fn play_for(fk: &Rc<Fake>, name: &str, csv: &str, flags: &[&str], cut: Option<u6
             .collect();
         let run: runner::Run = |c, pos, len| tokio::task::spawn_local(run_account::<crate::bot::Bot>(c, pos, len));
         let h = runner::Ctl::new(Opts::parse(&crate::APP, &args).unwrap(), run, "127.0.0.1".into(), addr.port(), addr);
+        h.borrow_mut().cfg.apply(web.iter().copied()).unwrap();
         // Six hours of game time at most.
         tokio::time::timeout(Duration::from_secs(cut.unwrap_or(6) * 3600), runner::run_cli(h)).await
     });
@@ -222,7 +223,7 @@ fn extras_from_the_settings() {
     let Some(fk) = world() else { return };
     let csv = "username,password\nt14r,secret-pass\nt33r,secret-pass\nt33,secret-pass\n";
     let flags = ["--legs", "1to35,35to49,49to6x", "--reindeer", "--lanh", "--lanh-any-hour", "--checkin", "--auto-hp", "90", "--hp-item", "16", "--auto-mp", "50", "--mp-item", "21"];
-    let (logs, _) = play_for(&fk, "extras", csv, &flags, Some(1));
+    let (logs, _) = play_for(&fk, "extras", csv, &flags, &[], Some(1));
     for u in ["t14r", "t33r"] {
         in_order(&logs[u], &["ĐIỂM DANH: ", "đã nhận xong"]);
         assert_eq!(logs[u].matches("ĐIỂM DANH: nv").count(), 2, "{}: once a day", u);
@@ -246,17 +247,18 @@ fn extras_from_the_settings() {
 fn hunting_after_the_last_quest() {
     let Some(fk) = world() else { return };
     let csv = "username,password\nt32,secret-pass\nt33,secret-pass\n";
-    let (logs, _) = play_for(&fk, "farm", csv, &["--legs", "1to35,35to49,49to6x", "--workers", "2"], Some(1));
+    let (logs, _) = play_for(&fk, "farm", csv, &["--legs", "1to35,35to49,49to6x", "--workers", "2"], &[], Some(1));
     in_order(&logs["t32"], &["+1 267:Guốc gỗ", "PHASE 35 → 49 xong, sang chặng 49 → 6x", "FARM6X level=49 ctaskId=33 map farm=68"]);
     in_order(
         &logs["t33"],
         &[
-            // Phi tiêu: skill 14 (level 30) until 53, then 18.
+            // Phi tiêu: skill 14 (level 30) until 54, then 18.
             "skillId=14",
             "FARM6X level=49 ctaskId=33 map farm=68",
             "map farm=41",
-            "skillId=18",
             "map farm=42",
+            "skillId=18",
+            "FARM6X level=54",
             "map farm=62",
             "map farm=44",
             "map farm=24",
@@ -271,6 +273,20 @@ fn hunting_after_the_last_quest() {
     assert!(log.contains("LOOT id=192 Dây Chuyền Lục Bảo giá=5 -> bán"), "{}", log);
     let (picked, sold) = (log.matches("PICK nhặt Triệt Tà Tiêu id=117").count(), log.matches("LOOT id=117").count());
     assert!(sold > 3 && picked - sold <= 1, "picked {} sold {}", picked, sold);
+}
+
+/// Levels unticked on the web: only yên is taken there, and picking starts again right after.
+#[test]
+fn picking_up_by_level() {
+    let Some(fk) = world() else { return };
+    let off: Vec<(String, &str)> = (49..=55).map(|lv| (format!("p{}", lv), "0")).collect();
+    let off: Vec<(&str, &str)> = off.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+    let (logs, _) = play_for(&fk, "pick", "username,password\nt33,secret-pass\n", &["--legs", "49to6x"], &off, Some(1));
+    let (before, after) = logs["t33"].split_once("FARM6X level=56 ").expect("level 56");
+    assert!(before.contains("nhặt đồ=false") && before.contains("FARM6X level=55 "), "{}", before);
+    // Every weapon 117 picked up, near or far, is sold and logged.
+    assert!(!before.contains("PICK nhặt") && !before.contains("LOOT id=117"), "{}", before);
+    assert!(after.contains("nhặt đồ=true") && after.contains("PICK nhặt Đá cấp 6") && after.contains("LOOT id=117"), "{}", after);
 }
 
 /// 35 → 49 alone leaves a character that is not there yet, and says what is missing.

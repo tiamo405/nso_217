@@ -123,7 +123,7 @@ Phi tiêu không dùng và không cộng điểm vào Hoshitama (ẩn thân).
 
 ## Map farm chặng 49 → 6x
 
-Trong **Cấu hình** có mục "Chặng 49 → 6x: map theo level": mỗi level từ 49 đến 69 và ô `≥70` một ô, ghi số map
+Trong **Cấu hình** có mục "Chặng 49 → 6x: map và nhặt đồ theo level": mỗi level từ 49 đến 69 và ô `≥70` một ô, ghi số map
 (`24`: đánh mọi quái) hoặc `map:quái,quái` (`68:48,49`: chỉ đánh các loại đó, giữ con đang đánh, không thì loại
 đang có con sống). Lưu trong `web-config.txt` (khóa `m49`..`m70`), áp dụng từ lần Chạy kế tiếp. Mặc định:
 
@@ -135,6 +135,9 @@ Trong **Cấu hình** có mục "Chặng 49 → 6x: map theo level": mỗi level
 | 56-57 | 62 Hang Chi | 56, 57 |
 | 58-61 | 44 Đỉnh Okama | 58, 59 (map 18 cần nhiệm vụ 38) |
 | 62-≥70 | 24 Đỉnh Ichidai | 62, 65 |
+
+Ô tích cạnh map: nhặt đồ ở level đó (trang bị, đá cấp 5-6, bình, sách sự kiện). Bỏ tích thì chỉ nhặt yên; đồ có sẵn
+trong túi vẫn mặc và bán như thường. Khóa `p49`..`p70`, mặc định bật hết, áp dụng từ lần Chạy kế tiếp.
 
 ## Log
 

@@ -13,9 +13,9 @@ const RESERVE_YEN: i32 = 300_000;
 /// Upgrade stones of level 5 and 6.
 const STONES: [i32; 2] = [4, 5];
 
-/// The row of the level in the web settings (`Opts::maps6x`); outside 49..=70 the nearest end.
-fn ground(maps: &[Ground], level: i32) -> &Ground {
-    &maps[(level.clamp(MAP6X_FIRST, MAP6X_LAST) - MAP6X_FIRST) as usize]
+/// The row of the level in the web settings (`Opts::maps6x`, `pick6x`); outside 49..=70 the nearest end.
+fn row<T>(rows: &[T], level: i32) -> &T {
+    &rows[(level.clamp(MAP6X_FIRST, MAP6X_LAST) - MAP6X_FIRST) as usize]
 }
 
 /// `Uplevel6xMaps.pickMob`: the one being fought, else a kind that is alive, else wait for the first.
@@ -56,11 +56,12 @@ impl Bot {
         c.auto_use();
         self.up.skills(c);
         let sh = c.sh.clone();
-        let Ground { map, mobs } = ground(&sh.opts.maps6x, c.g.level);
+        let Ground { map, mobs } = row(&sh.opts.maps6x, c.g.level);
         let map = *map;
+        c.loot = *row(&sh.opts.pick6x, c.g.level);
         if self.level != c.g.level {
             self.level = c.g.level;
-            lg!(c.log, "UPLEVEL49 {} level={} ctaskId={} map farm={} sp={}", TAG, c.g.level, c.g.ctask_id, map, c.g.spoint);
+            lg!(c.log, "UPLEVEL49 {} level={} ctaskId={} map farm={} sp={} nhặt đồ={}", TAG, c.g.level, c.g.ctask_id, map, c.g.spoint, c.loot);
         }
         if self.up.round(c).await? {
             return Ok(());
@@ -86,7 +87,9 @@ impl Bot {
         if self.hop.tick(c, TAG, c.g.exp as i32).await? {
             return Ok(());
         }
-        if c.g.free_slots() <= 0 {
+        if !c.loot {
+            // Switched off for this level.
+        } else if c.g.free_slots() <= 0 {
             if c.every("farm6x-full", 60_000) {
                 lg!(c.log, "UPLEVEL49 {} CẢNH BÁO hành trang đầy, không nhặt đá/đồ (không tự vứt đồ)", TAG);
             }
@@ -106,7 +109,7 @@ mod tests {
     fn map_of_a_level() {
         let mut maps = core_::config::default_maps6x();
         maps[21].map = 99;
-        let m = [40, 50, 51, 53, 57, 58, 61, 62, 69, 70, 80].map(|l| super::ground(&maps, l).map);
+        let m = [40, 50, 51, 53, 57, 58, 61, 62, 69, 70, 80].map(|l| super::row(&maps, l).map);
         assert_eq!(m, [68, 68, 41, 42, 62, 44, 44, 24, 24, 99, 99]);
     }
 }

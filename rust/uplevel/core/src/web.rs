@@ -296,6 +296,9 @@ fn state_json(h: &Handle, ws: &mut WebState, since: u64) -> String {
     for (k, v) in g.maps6x_pairs() {
         let _ = write!(o, ",{}:{}", js(&k), js(&v));
     }
+    for (k, on) in g.pick6x_pairs() {
+        let _ = write!(o, ",{}:{}", js(&k), on);
+    }
     o.push_str("},");
     let _ = write!(
         o,

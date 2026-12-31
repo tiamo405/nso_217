@@ -15,7 +15,8 @@ const TIEU_UPGRADE: [usize; 6] = [8, 4, 0, 1, 9, 3];
 pub const STEALTH: i32 = 15;
 const ATTACK: [usize; 2] = [4, 0];
 /// From here the level-50 skill fights: its first points are slow and hit few (`nso.uplevel6x.skillLevel`).
-const SKILL50_LEVEL: i32 = 53;
+/// Java has 53; 54 by choice of the operator.
+const SKILL50_LEVEL: i32 = 54;
 
 /// Learned skill (point > 0) at that index of the class table.
 fn learned(g: &Game, index: usize) -> Option<i16> {
@@ -144,9 +145,9 @@ mod tests {
             g.skill_fight.clear();
             let old = learn(&mut g, 4, 1);
             let new = learn(&mut g, 8, 1);
-            g.level = 52;
-            assert_ne!(attack_skill(&g), Some(new), "class {}", class);
             g.level = 53;
+            assert_ne!(attack_skill(&g), Some(new), "class {}", class);
+            g.level = 54;
             assert_eq!(attack_skill(&g), Some(new), "class {}", class);
             assert_ne!(old, new);
         }

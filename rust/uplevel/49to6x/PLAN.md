@@ -20,7 +20,7 @@ Gói gửi: không có gói mới. Gói nhận thêm: 60 (`Controller.java` 1844
 | 58–61 | 44 | 58, 59 |
 | 62 trở lên | 24 | 62, 65 |
 
-Skill đánh: skill lv30 tới hết level 52, từ 53 dùng skill lv50 nếu đã học. Mua bình chừa lại 300.000 yên cho thức ăn.
+Skill đánh: skill lv30 tới hết level 53, từ 54 dùng skill lv50 nếu đã học (Java: từ 53). Mua bình chừa lại 300.000 yên cho thức ăn.
 
 ## Lỗi của bản Java không mang sang: đứng im sau khi ẩn thân
 
@@ -35,11 +35,13 @@ tình trạng đó thì 581 cặp exp không tăng; ngoài tình trạng đó l�
 |---|---|---|---|
 | Chỉ tích `49 → 6x`, chưa xong nhiệm vụ 32 | làm luôn nhiệm vụ 18–32 | để lại, báo cần tích `35 → 49` | việc đó là của chặng kia |
 | Hoshitama (ẩn thân) của Phi tiêu, mọi chặng | tự dùng mỗi khi hồi, cộng điểm sau cùng | không dùng, không cộng | người dùng yêu cầu; trong 5 giây ẩn thân nhân vật không đánh |
+| Skill lv50 | đánh từ level 53 | từ 54 | người dùng yêu cầu |
+| Nhặt đồ | luôn bật | bật/tắt từng level trên web (`Opts::pick6x`, `Client::loot`); tắt vẫn nhặt yên | người dùng yêu cầu |
 | Dòng DIAG mỗi phút | quái, đồ dưới đất | level, exp, khu, số phát đánh theo skill mà **server** báo về | biết chắc skill nào đang được dùng |
 | Tuỳ chọn `-Dnso.uplevel6x.*` | có | không | chưa ai cần |
 
 ## Kiểm chứng
 
-- **Server kịch bản** (`app/src/e2e.rs`): từ nhiệm vụ 32 sang farm, đi hết 6 map theo level, đổi skill ở 53, nhặt đá cấp 6.
+- **Server kịch bản** (`app/src/e2e.rs`): từ nhiệm vụ 32 sang farm, đi hết 6 map theo level, đổi skill ở 54, nhặt đá cấp 6, tắt nhặt đồ theo level.
 - **Map, quái**: bản Java đã kiểm trên server thật ngày 2026-12-13.
 - **Bản Rust trên server thật**: chưa chạy.
